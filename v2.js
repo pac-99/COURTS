@@ -7,11 +7,7 @@ const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;'
 
 /* ---------- constants ---------- */
 const SP = {
-  basketball: { icon: '🏀', name: 'Basketball', per: 10 },
-  tennis: { icon: '🎾', name: 'Tennis', per: 4 },
-  pickleball: { icon: '🏓', name: 'Pickleball', per: 4 },
-  soccer: { icon: '⚽', name: 'Soccer', per: 22 },
-  volleyball: { icon: '🏐', name: 'Volleyball', per: 12 }
+  pickleball: { icon: '🏓', name: 'Pickleball', per: 4 }
 };
 const ST = {
   available: { label: 'Open', color: 'var(--green)', tint: '#e0f5ea', ink: '#0d7a4b' },
@@ -27,10 +23,9 @@ const LEVELS = [
   { n: 5, label: 'Full', occ: 0.97, color: '#dc2626' }
 ];
 const MODELS = [
-  { id: 'basketball-court-ecb9s/2', name: 'Basketball players (YOLOv8n)', count: ['player'] },
-  { id: 'pickleball-people-detection/1', name: 'Pickleball people (YOLOv8n)', count: ['people'] },
-  { id: 'tennis-court-checker/13', name: 'Tennis court checker (YOLOv5n)', count: ['person', 'tennis-player'] }
+  { id: 'pickleball-people-detection/1', name: 'Pickleball people (YOLOv8n)', count: ['people'] }
 ];
+const PB_MODEL = MODELS[0].id;
 const COURTS = window.COURTS_DATA;
 const FRAMES = window.VISION_FRAMES.map(f => ({ ...f, preds: f.preds.map(p => ({ x: p[0], y: p[1], width: p[2], height: p[3], confidence: p[4], class: p[5] })) }));
 const DEFAULT_CENTER = [37.7749, -122.4194];
@@ -43,7 +38,7 @@ const store = {
 const params = new URLSearchParams(location.search);
 const state = {
   track: params.get('track') === 'community' ? 'community' : params.get('track') === 'vision' ? 'vision' : store.get('track', 'vision'),
-  view: 'explore', tab: 'report', mob: 'list', sport: 'all', status: 'all', q: '', sel: null,
+  view: 'explore', tab: 'report', mob: 'list', status: 'all', q: '', sel: null,
   favs: store.get('favs', []), alerts: store.get('alerts', []), premium: store.get('premium', false),
   checkins: store.get('checkins', []), user: store.get('user', { name: 'Guest player', points: 0 }),
   rf: store.get('rf', { key: '', model: MODELS[0].id }),
@@ -202,7 +197,6 @@ function focusCourt(c) {
 
 /* ---------- filters / list ---------- */
 function matches(c) {
-  if (state.sport !== 'all' && c.sport !== state.sport) return false;
   if (state.status !== 'all' && statusOf(reading(c).occ) !== state.status) return false;
   if (state.q) { const q = state.q.toLowerCase(); if (!(c.name + ' ' + c.address + ' ' + c.sport).toLowerCase().includes(q)) return false; }
   return true;
@@ -218,17 +212,41 @@ function detailLine(r) {
   const base = r.count != null ? r.count + ' of ' + r.cap + ' players' : r.occ != null ? '≈ ' + Math.round(r.occ * r.cap) + ' of ' + r.cap + ' players' : 'No reports yet';
   const w = waitEst(r); return base + (w ? ' · ~' + w + ' min wait' : '');
 }
+
+/* ---------- paddle infographic ---------- */
+const paddleSVG = (on, col, w) => {
+  const dot = on ? '#fff' : '#d3dbe8', o = on ? ' opacity=".85"' : '', d = (x, y) => '<circle cx="' + x + '" cy="' + y + '" r="1.3" fill="' + dot + '"' + o + '/>';
+  return '<svg class="pd' + (on ? ' on' : '') + '" width="' + w + '" height="' + Math.round(w * 1.55) + '" viewBox="0 0 24 37" aria-hidden="true"><rect x="9.8" y="23" width="4.4" height="12.5" rx="2.2" fill="' + (on ? col : '#cdd6e4') + '"/><rect x="3" y="1.5" width="18" height="23" rx="7" fill="' + (on ? col : '#fff') + '" stroke="' + (on ? col : '#c3cddd') + '" stroke-width="2"/>' + d(9, 8) + d(15, 8) + d(9, 13) + d(15, 13) + d(9, 18) + d(15, 18) + '</svg>';
+};
+function boardData(c, r) {
+  const n = r.count != null ? r.count : r.occ != null ? Math.round(r.occ * r.cap) : null;
+  if (n == null) return null;
+  let left = n; const rows = [];
+  for (let i = 0; i < c.courts; i++) { const k = Math.min(4, left); left -= k; rows.push(k); }
+  const inUse = rows.filter(k => k > 0).length;
+  return { n, rows, inUse, free: c.courts - inUse, waiting: left };
+}
+function stripHTML(c, r, st) {
+  const d = boardData(c, r);
+  if (!d) return '<div class="pdrow"><span class="muted">No data yet</span></div>';
+  return '<div class="pdrow"><div class="pds">' + d.rows.map(k => paddleSVG(k > 0, ST[st].color, 15)).join('') + '</div><span>' + d.free + ' of ' + c.courts + ' court' + (c.courts > 1 ? 's' : '') + ' free</span></div>';
+}
+function boardHTML(c, r, st) {
+  const d = boardData(c, r), col = ST[st].color;
+  if (!d) return '<div class="blk"><div class="h2">Courts</div><div class="muted">No data yet. Be the first to check in.</div></div>';
+  return '<div class="blk" id="board"><div class="bhead"><div><small>Courts free</small><b>' + d.free + '<i>/' + c.courts + '</i></b></div><div class="bkey">' + paddleSVG(true, col, 12) + ' playing ' + paddleSVG(false, col, 12) + ' open spot</div></div>' +
+    d.rows.map((k, i) => '<div class="brow"><div class="bcourt"><b>Court ' + (i + 1) + '</b><span>' + (k === 0 ? 'Free' : k === 4 ? 'In play' : (4 - k) + ' open spot' + (4 - k > 1 ? 's' : '')) + '</span></div><div class="pds">' + [0, 1, 2, 3].map(j => paddleSVG(j < k, col, 22)).join('') + '</div></div>').join('') +
+    (d.waiting ? '<div class="bwait">+ ' + d.waiting + ' waiting for a court</div>' : '') +
+    '<div class="muted" style="margin-top:10px">Estimated layout: 4 paddles per court (doubles). Real positions come from the camera in production.</div></div>';
+}
 function cardHTML(c) {
   const r = reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id);
-  const wt = waitEst(r), pct = r.occ != null ? Math.round(r.occ * 100) : 0;
+  const wt = waitEst(r);
   return '<article class="court" tabindex="0" data-open="' + c.id + '" aria-label="' + esc(c.name) + ', ' + ST[st].label + '">' +
     '<div class="chead"><div class="av">' + SP[c.sport].icon + '</div><div class="ct"><div class="nm">' + esc(c.name) + '</div><div class="sub">' + SP[c.sport].name + ' · ' + c.courts + ' court' + (c.courts > 1 ? 's' : '') + ' · ' + dist(c).toFixed(1) + ' mi</div></div>' + pill(st) + '</div>' +
     '<div class="stats3"><div><small>Players</small><b>' + playersTxt(r) + '</b></div><div><small>Wait</small><b class="t">' + (r.occ == null ? '–' : wt ? '~' + wt + ' min' : 'None') + '</b></div><div><small>Next hours</small>' + sparkHTML(c) + '</div></div>' +
-    '<div class="capbar"><i style="width:' + Math.max(r.occ != null ? 4 : 0, pct) + '%;background:' + ST[st].color + '"></i></div>' +
+    stripHTML(c, r, st) +
     '<div class="cfoot">' + srcBadge(r) + '<button class="fav ' + (fav ? 'on' : '') + '" data-fav="' + c.id + '" aria-label="' + (fav ? 'Remove from' : 'Add to') + ' favorites">' + (fav ? '♥' : '♡') + '</button></div></article>';
-}
-function chipsHTML() {
-  return ['all', ...Object.keys(SP)].map(s => '<button class="chip ' + (state.sport === s ? 'on' : '') + '" data-sport="' + s + '">' + (s === 'all' ? 'All' : SP[s].icon + ' ' + SP[s].name) + '</button>').join('');
 }
 const GRAB = '<div class="grab" aria-label="Drag to resize"><i></i></div>';
 function renderPanel() {
@@ -237,10 +255,9 @@ function renderPanel() {
   const list = COURTS.filter(matches).sort((a, b) => dist(a) - dist(b));
   const favs = COURTS.filter(c => state.favs.includes(c.id));
   p.innerHTML = GRAB +
-    '<div class="h1">Courts nearby</div>' +
+    '<div class="h1">Pickleball nearby</div>' +
     '<div class="hint">' + (state.track === 'vision' ? 'Live player counts from cameras. Courts without a camera use check-ins.' : 'Status from recent player check-ins.') + '</div>' +
-    '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search courts" placeholder="Search courts or sports" value="' + esc(state.q) + '"></div>' +
-    '<div class="chips" id="sportChips">' + chipsHTML() + '</div>' +
+    '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search courts" placeholder="Search pickleball courts" value="' + esc(state.q) + '"></div>' +
     '<div class="seg full" role="group" aria-label="Status filter">' + ['all', 'available', 'busy', 'full'].map(s => '<button class="' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any' : ST[s].label) + '</button>').join('') + '</div>' +
     (favs.length ? '<div class="h2 big">Saved</div><div id="favs">' + favs.map(cardHTML).join('') + '</div>' : '') +
     '<div class="h2 big" style="margin-top:20px">Nearby · ' + list.length + '</div><div id="cards">' + (list.map(cardHTML).join('') || '<div class="card muted">No courts match those filters.</div>') + '</div>';
@@ -311,11 +328,12 @@ function renderDetail() {
   let body = '';
   if (tab === 'report') {
     body = (hasCam ? '<div class="cam" style="margin-bottom:8px"><canvas id="camMain"></canvas><span class="tag"><i></i>LIVE · ROBOFLOW</span><span class="hud" id="camHud"></span></div><div class="muted" style="margin:0 4px 12px">' + (state.labOv[c.id] ? 'Lab frame. ' : 'Simulated feed. ') + 'Only the player count leaves the camera. No video is stored.</div>' : '') +
+      '<div id="boardBox">' + boardHTML(c, r, st) + '</div>' +
       '<div class="tiles"><div class="tile"><small>Players</small><b id="dPlayers">' + (r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap) + '</b></div><div class="tile"><small>Wait</small><b id="dWait">' + (waitEst(r) ? '~' + waitEst(r) + ' min' : 'None') + '</b></div><div class="tile"><small>Courts</small><b>' + c.courts + '</b></div><div class="tile"><small>Hours</small><b class="sm">' + esc(c.hours.replace(' - ', '–')) + '</b></div></div>' +
       '<div class="blk"><div class="h2">Busy hours · typical day</div><b>Quietest: ' + ch.best + '</b><div class="lock">' + ch.html + (state.premium ? '' : '<div class="veil"><div><b>Premium analytics</b><div class="muted" style="margin:4px 0 10px">Hourly traffic and trends</div><button class="btn primary sm" id="premBtn">Unlock · $3.99/mo</button></div></div>') + '</div></div>' +
       '<div class="blk"><div class="h2">Amenities</div>' + c.amenities.map(a => '<span class="src" style="display:inline-block;margin:0 6px 6px 0">' + esc(a) + '</span>').join('') + '</div>';
   } else if (tab === 'forecast') body = forecastHTML(c);
-  else body = '<div class="blk"><div class="h2">Check-ins</div>' + (recent.length ? recent.map(x => '<div class="rep"><span class="lv" style="background:' + LEVELS[x.level - 1].color + '">' + x.level + '</span><div style="flex:1"><b>' + esc(x.user) + '</b> reported <b>' + LEVELS[x.level - 1].label + '</b></div><span class="muted">' + ago(x.ts) + '</span></div>').join('') : '<div class="muted">No check-ins yet. Be the first.</div>') + '</div>';
+  else body = '<div class="blk"><div class="h2">Check-ins</div>' + (recent.length ? recent.map(x => '<div class="rep"><span class="lv" style="background:' + LEVELS[x.level - 1].color + '">' + x.level + '</span><div style="flex:1"><b>' + esc(x.user) + '</b> reported <b>' + LEVELS[x.level - 1].label + '</b>' + (x.via === 'video' ? ' <span class="src vis">🎥 Roboflow</span>' : '') + '</div><span class="muted">' + ago(x.ts) + '</span></div>').join('') : '<div class="muted">No check-ins yet. Be the first.</div>') + '</div>';
   $('#panel').innerHTML = GRAB +
     '<button class="back" id="backBtn">‹ Courts</button>' +
     '<div class="dtitle">' + esc(c.name) + '</div><div class="dsub">' + SP[c.sport].icon + ' ' + SP[c.sport].name + ' · ' + esc(c.address) + '</div>' +
@@ -330,7 +348,7 @@ function renderDetail() {
 function updateDetail() {
   const c = byId(state.sel); if (!c) return;
   const r = reading(c), st = statusOf(r.occ), set = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
-  set('#hero', heroInner(r, st));
+  set('#hero', heroInner(r, st)); set('#boardBox', boardHTML(c, r, st));
   set('#dPlayers', r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap);
   set('#dWait', waitEst(r) ? '~' + waitEst(r) + ' min' : 'None');
 }
@@ -350,17 +368,15 @@ function pinClick(id) { openCourt(id); }
 const cams = [];  // {canvas, id, big}
 function registerCam(canvas, id, big) { if (canvas) cams.push({ canvas, id, big }); }
 function courtLines(ctx, w, h, c) {
-  ctx.fillStyle = { basketball: '#b9824f', tennis: '#3f7f5f', pickleball: '#3c6fa8', soccer: '#3f8f46', volleyball: '#d9b36a' }[c.sport];
-  ctx.fillRect(0, 0, w, h); ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = Math.max(1, w / 320);
-  const k = Math.min(c.courts, 4), cols = k > 1 ? 2 : 1, rows = Math.ceil(k / cols), tw = w / cols, th = h / rows;
+  ctx.fillStyle = '#3c6fa8'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.lineWidth = Math.max(1, w / 320);
+  const k = Math.min(c.courts, 6), cols = k > 3 ? 2 : 1, rows = Math.ceil(k / cols), tw = w / cols, th = h / rows;
   for (let i = 0; i < k; i++) {
-    const x = (i % cols) * tw + tw * .05, y = Math.floor(i / cols) * th + th * .06, ww = tw * .9, hh = th * .88;
-    ctx.strokeRect(x, y, ww, hh); ctx.beginPath(); ctx.moveTo(x + ww / 2, y); ctx.lineTo(x + ww / 2, y + hh); ctx.stroke();
-    if (c.sport === 'basketball' || c.sport === 'soccer') { ctx.beginPath(); ctx.arc(x + ww / 2, y + hh / 2, hh * .14, 0, 7); ctx.stroke(); }
-    if (c.sport === 'basketball') { ctx.strokeRect(x, y + hh * .35, ww * .18, hh * .3); ctx.strokeRect(x + ww * .82, y + hh * .35, ww * .18, hh * .3); }
-    if (c.sport === 'tennis') { ctx.strokeRect(x + ww * .15, y + hh * .12, ww * .7, hh * .76); ctx.beginPath(); ctx.moveTo(x + ww * .25, y + hh * .12); ctx.lineTo(x + ww * .25, y + hh * .88); ctx.moveTo(x + ww * .75, y + hh * .12); ctx.lineTo(x + ww * .75, y + hh * .88); ctx.stroke(); }
-    if (c.sport === 'pickleball') { ctx.beginPath(); ctx.moveTo(x + ww * .3, y); ctx.lineTo(x + ww * .3, y + hh); ctx.moveTo(x + ww * .7, y); ctx.lineTo(x + ww * .7, y + hh); ctx.stroke(); }
-    if (c.sport === 'volleyball') { ctx.beginPath(); ctx.moveTo(x + ww * .33, y); ctx.lineTo(x + ww * .33, y + hh); ctx.moveTo(x + ww * .67, y); ctx.lineTo(x + ww * .67, y + hh); ctx.stroke(); }
+    const x = (i % cols) * tw + tw * .04, y = Math.floor(i / cols) * th + th * .08, ww = tw * .92, hh = th * .84;
+    ctx.fillStyle = '#2f9a8a'; ctx.fillRect(x, y, ww, hh);
+    ctx.strokeRect(x, y, ww, hh);
+    ctx.beginPath(); ctx.moveTo(x + ww / 2, y - 2); ctx.lineTo(x + ww / 2, y + hh + 2); ctx.stroke();            /* net */
+    ctx.beginPath(); ctx.moveTo(x + ww * .341, y); ctx.lineTo(x + ww * .341, y + hh); ctx.moveTo(x + ww * .659, y); ctx.lineTo(x + ww * .659, y + hh); ctx.stroke(); /* kitchen lines */
+    ctx.beginPath(); ctx.moveTo(x, y + hh / 2); ctx.lineTo(x + ww * .341, y + hh / 2); ctx.moveTo(x + ww * .659, y + hh / 2); ctx.lineTo(x + ww, y + hh / 2); ctx.stroke(); /* centre service lines */
   }
 }
 function drawCam(cm) {
@@ -394,39 +410,82 @@ function frame(t) {
   requestAnimationFrame(frame);
 }
 
-/* ---------- check-in ---------- */
+/* ---------- check-in: manual level, or Roboflow counts a 360° video ---------- */
+const levelFromOcc = occ => Math.max(1, Math.min(5, 1 + Math.floor(occ * 4.99)));
+async function sampleFrames(file, n, onProg) {
+  const url = URL.createObjectURL(file), v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('Could not read this video file.')); });
+  const dur = isFinite(v.duration) ? v.duration : 0, k = dur ? n : 1, sc = Math.min(1, 1280 / (v.videoWidth || 1280));
+  const cv = document.createElement('canvas'); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+  const out = [];
+  for (let i = 0; i < k; i++) {
+    if (dur) await new Promise(res => { v.onseeked = res; v.currentTime = dur * (i + .5) / k; });
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); out.push(cv.toDataURL('image/jpeg', .8).split(',')[1]);
+    if (onProg) onProg('Reading frame ' + (i + 1) + ' of ' + k + '…');
+  }
+  URL.revokeObjectURL(url); return out;
+}
 function openCheckIn(preId) {
-  const c = preId ? byId(preId) : null;
-  modal('<h3>' + (c ? 'Check in · ' + esc(c.name) : 'Report a court') + '</h3><div class="muted">How busy is it right now?</div>' +
-    (c ? '' : '<div class="field" style="margin-top:10px">Court<select id="ciCourt">' + COURTS.map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('') + '</select></div>') +
-    '<div class="lvls" id="lvls">' + LEVELS.map(l => '<button data-lv="' + l.n + '"><i style="background:' + l.color + '"></i>' + l.label + '</button>').join('') + '</div>' +
-    '<div class="field">Photo (optional)<input type="file" id="ciPhoto" accept="image/*" capture="environment"></div><div id="ciAI"></div>' +
+  const c0 = preId ? byId(preId) : null;
+  let mode = 'manual', lv = 0, verified = false, vres = null, vfile = null;
+  const court = () => c0 || byId($('#ciCourt').value);
+  modal('<h3>' + (c0 ? 'Check in · ' + esc(c0.name) : 'Check in') + '</h3><div class="muted">How busy are the courts right now?</div>' +
+    (c0 ? '' : '<div class="field" style="margin-top:12px">Court<select id="ciCourt">' + COURTS.map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('') + '</select></div>') +
+    '<div class="seg full" id="ciMode" style="margin:14px 0"><button class="on" data-m="manual">Set it myself</button><button data-m="video">🎥 Roboflow · 360° video</button></div>' +
+    '<div id="ciPane"></div>' +
     '<div class="field">How long will you play? (min)<input type="number" id="ciDur" min="0" placeholder="60"></div>' +
     '<div class="field">Comment<input id="ciCom" placeholder="Courts 2 and 3 are free"></div>' +
     '<div class="row"><button class="btn" id="ciCancel">Cancel</button><button class="btn primary" style="flex:1" id="ciSubmit" disabled>Submit check-in</button></div>');
-  let lv = 0, verified = false, photoAI = false;
   const sync = () => { $$('#lvls button').forEach(b => b.classList.toggle('on', +b.dataset.lv === lv)); $('#ciSubmit').disabled = !lv; };
-  $('#lvls').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { lv = +b.dataset.lv; sync(); } });
+  function manualPane() {
+    $('#ciPane').innerHTML = '<div class="lvls" id="lvls">' + LEVELS.map(l => '<button data-lv="' + l.n + '">' + paddleSVG(true, l.color, 22) + l.label + '</button>').join('') + '</div>' +
+      '<div class="muted" style="margin:-4px 2px 14px">Empty = nobody playing. Full = every court taken and people waiting.</div>';
+    sync();
+  }
+  function videoPane() {
+    const c = court();
+    $('#ciPane').innerHTML = '<div class="note vio">Film a 360° video from the middle of the courts. Roboflow counts the players, then sets the level from the number of courts and the people on them (4 per court). Only the count is kept, not the video.</div>' +
+      '<div class="field">Courts available at this venue<input type="number" id="ciCourts" min="1" max="20" value="' + c.courts + '"></div>' +
+      '<div class="field">360° video<input type="file" id="ciVideo" accept="video/*"></div>' +
+      (state.rf.key ? '' : '<div class="field">Roboflow API key<input type="password" id="ciKey" placeholder="Paste your key"></div>') +
+      '<button class="btn dark block" id="ciRun" disabled>Count players with Roboflow</button><div id="ciRes"></div>';
+    vres = null; lv = 0; sync();
+    $('#ciVideo').onchange = e => { vfile = e.target.files[0] || null; $('#ciRun').disabled = !vfile; vres = null; lv = 0; $('#ciRes').innerHTML = ''; sync(); };
+    if ($('#ciKey')) $('#ciKey').onchange = e => { state.rf.key = e.target.value.trim(); save(); };
+    $('#ciRun').onclick = async () => {
+      if ($('#ciKey') && $('#ciKey').value.trim()) { state.rf.key = $('#ciKey').value.trim(); save(); }
+      const box = $('#ciRes'), btn = $('#ciRun'), k = Math.max(1, +$('#ciCourts').value || 1);
+      if (!state.rf.key) { box.innerHTML = '<div class="note">Add your Roboflow key first.</div>'; return; }
+      btn.disabled = true; box.innerHTML = '<div class="note vio" id="ciProg">Reading the video…</div>';
+      try {
+        const frames = await sampleFrames(vfile, 8, t => { const p = $('#ciProg'); if (p) p.textContent = t; }), counts = [];
+        for (let i = 0; i < frames.length; i++) {
+          const p = $('#ciProg'); if (p) p.textContent = 'Roboflow is counting players · frame ' + (i + 1) + ' of ' + frames.length + '…';
+          const d = await rfInfer({ b64: frames[i] }, PB_MODEL); counts.push(countOf(d.predictions, PB_MODEL, 0.4));
+        }
+        const sorted = counts.slice().sort((a, b) => a - b), n = sorted[Math.floor(sorted.length / 2)], occ = Math.min(1, n / (k * 4));
+        lv = levelFromOcc(occ); vres = { n, k, occ, counts };
+        const fake = { courts: k }, rows = boardData(fake, { count: n, cap: k * 4 }), col = LEVELS[lv - 1].color;
+        box.innerHTML = '<div class="vres"><div class="vtop"><div><small>Players counted</small><b>' + n + '</b></div><div><small>Courts</small><b>' + k + '</b></div><div><small>Level</small><b style="color:' + col + '">' + LEVELS[lv - 1].label + '</b></div></div>' +
+          '<div class="pds" style="margin:10px 0 4px;flex-wrap:wrap">' + rows.rows.map(r => paddleSVG(r > 0, col, 18)).join('') + '</div>' +
+          '<div class="muted">' + n + ' players ÷ (' + k + ' courts × 4) = ' + Math.round(occ * 100) + '% full. Frame counts: ' + counts.join(', ') + ' (median used).</div></div>';
+      } catch (err) { box.innerHTML = '<div class="note">' + esc(err.message) + '</div>'; }
+      btn.disabled = false; sync();
+    };
+  }
+  const setMode = m => { mode = m; $$('#ciMode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); lv = 0; if (m === 'manual') manualPane(); else videoPane(); };
+  $('#ciMode').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+  $('#ciPane').addEventListener('click', e => { const b = e.target.closest('#lvls button'); if (b) { lv = +b.dataset.lv; sync(); } });
+  if ($('#ciCourt')) $('#ciCourt').onchange = () => { if (mode === 'video') videoPane(); };
   $('#ciCancel').onclick = closeModal;
-  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { state.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; const cc = c || byId($('#ciCourt').value); verified = dist(cc) < .2; }, () => {}, { timeout: 4000 });
-  $('#ciPhoto').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    const box = $('#ciAI');
-    if (!state.rf.key) { box.innerHTML = '<div class="note">Add your Roboflow key in the Vision Lab and this photo will be counted automatically.</div>'; return; }
-    box.innerHTML = '<div class="note vio">Counting players with Roboflow…</div>';
-    try {
-      const dataUrl = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(f); });
-      const cc = c || byId($('#ciCourt').value), d = await rfInfer({ b64: dataUrl.split(',')[1] });
-      const n = countOf(d.predictions, state.rf.model, 0.4), occ = Math.min(1, n / cap(cc));
-      lv = Math.max(1, Math.min(5, 1 + Math.floor(occ * 4.99))); photoAI = true; sync();
-      box.innerHTML = '<div class="note ok">Roboflow counted <b>' + n + '</b> players → suggested level <b>' + LEVELS[lv - 1].label + '</b>. Change it if it looks wrong.</div>';
-    } catch (err) { box.innerHTML = '<div class="note">' + esc(err.message) + '</div>'; }
-  };
+  manualPane();
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { state.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; verified = dist(court()) < .2; }, () => {}, { timeout: 4000 });
   $('#ciSubmit').onclick = () => {
-    const id = c ? c.id : +$('#ciCourt').value, ts = Date.now();
-    state.checkins.unshift({ court: id, level: lv, ts, comment: $('#ciCom').value, dur: +$('#ciDur').value || 0 });
-    reports.push({ court: id, level: lv, ts, user: 'You' });
-    const pts = 10 + (verified ? 5 : 0) + (photoAI ? 5 : 0); state.user.points += pts; save(); closeModal();
+    const id = court().id, ts = Date.now(), via = mode === 'video' ? 'video' : 'manual';
+    state.checkins.unshift({ court: id, level: lv, ts, comment: $('#ciCom').value, dur: +$('#ciDur').value || 0, via });
+    reports.push({ court: id, level: lv, ts, user: 'You', via });
+    const pts = 10 + (verified ? 5 : 0) + (via === 'video' ? 10 : 0); state.user.points += pts; save(); closeModal();
     toast('+' + pts + ' pts · ' + byId(id).name + ' updated'); refreshAll(); if (state.sel) renderDetail(); if (state.view === 'profile') renderProfile();
   };
 }
@@ -477,9 +536,9 @@ function openPrivacy() {
 const lab = { mode: 'sample', fi: 0, el: null, w: 640, h: 360, preds: [], conf: .5, courts: 1, per: 10, assign: '1', raw: null, tainted: false, srcUrl: null, auto: false, last: 0, live: false, busy: false, stream: null };
 function modelMeta(id) { return MODELS.find(m => m.id === id) || { id, name: id, count: ['player', 'people', 'person', 'tennis-player'] }; }
 function countOf(preds, modelId, conf) { const cls = modelMeta(modelId).count; return preds.filter(p => p.confidence >= conf && cls.includes(String(p.class).toLowerCase())).length; }
-async function rfInfer(src) {
+async function rfInfer(src, model) {
   const key = state.rf.key; if (!key) throw new Error('Add a Roboflow API key first.');
-  const url = 'https://serverless.roboflow.com/' + state.rf.model + '?api_key=' + encodeURIComponent(key) + '&confidence=25&overlap=50';
+  const url = 'https://serverless.roboflow.com/' + (model || state.rf.model) + '?api_key=' + encodeURIComponent(key) + '&confidence=25&overlap=50';
   let res;
   if (src.url) res = await fetch(url + '&image=' + encodeURIComponent(src.url), { method: 'POST' });
   else res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: src.b64 });
@@ -639,7 +698,6 @@ document.addEventListener('click', e => {
   if ((el = t.closest('#trackSeg button'))) { setTrack(el.dataset.track); return; }
   if ((el = t.closest('[data-view]'))) { go(el.dataset.view); return; }
   if ((el = t.closest('[data-tab]'))) { state.tab = el.dataset.tab; cams.length = 0; renderDetail(); $('#panel').scrollTop = 0; return; }
-  if ((el = t.closest('[data-sport]'))) { state.sport = el.dataset.sport; renderPanel(); updatePins(); fitAll(); return; }
   if ((el = t.closest('[data-status]'))) { state.status = el.dataset.status; renderPanel(); updatePins(); return; }
   if ((el = t.closest('[data-alert]'))) { const id = +el.dataset.alert; state.alerts = state.alerts.includes(id) ? state.alerts.filter(x => x !== id) : [...state.alerts, id]; save(); renderAlerts(); return; }
   switch ((t.closest('[id]') || {}).id) {
@@ -653,7 +711,7 @@ document.addEventListener('click', e => {
     case 'locBtn': navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => { state.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; map.flyTo([state.pos.lat, state.pos.lng], 13); refreshCards(); }, () => toast('Location blocked. Showing San Francisco.')) : toast('Location unavailable'); break;
     case 'fitBtn': fitAll(); break;
     case 'notifBtn': window.Notification ? Notification.requestPermission().then(p => toast('Notifications ' + p)) : toast('Notifications not supported here'); break;
-    case 'demoAlert': fireAlert(COURTS[4]); break;
+    case 'demoAlert': fireAlert(COURTS[0]); break;
     case 'privLink': e.preventDefault(); openPrivacy(); break;
   }
 });
