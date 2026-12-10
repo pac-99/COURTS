@@ -26,6 +26,7 @@ const MODELS = [
   { id: 'pickleball-people-detection/1', name: 'Pickleball people (YOLOv8n)', count: ['people'] }
 ];
 const PB_MODEL = MODELS[0].id;
+const rfKey = () => (window.COURTS_CONFIG && window.COURTS_CONFIG.roboflowKey) || state.rf.key || '';
 const COURTS = window.COURTS_DATA;
 const FRAMES = window.VISION_FRAMES.map(f => ({ ...f, preds: f.preds.map(p => ({ x: p[0], y: p[1], width: p[2], height: p[3], confidence: p[4], class: p[5] })) }));
 const DEFAULT_CENTER = [37.7749, -122.4194];
@@ -448,28 +449,31 @@ function openCheckIn(preId) {
     $('#ciPane').innerHTML = '<div class="note vio">Film a 360° video from the middle of the courts. Roboflow counts the players, then sets the level from the number of courts and the people on them (4 per court). Only the count is kept, not the video.</div>' +
       '<div class="field">Courts available at this venue<input type="number" id="ciCourts" min="1" max="20" value="' + c.courts + '"></div>' +
       '<div class="field">360° video<input type="file" id="ciVideo" accept="video/*"></div>' +
-      (state.rf.key ? '' : '<div class="field">Roboflow API key<input type="password" id="ciKey" placeholder="Paste your key"></div>') +
       '<button class="btn dark block" id="ciRun" disabled>Count players with Roboflow</button><div id="ciRes"></div>';
     vres = null; lv = 0; sync();
     $('#ciVideo').onchange = e => { vfile = e.target.files[0] || null; $('#ciRun').disabled = !vfile; vres = null; lv = 0; $('#ciRes').innerHTML = ''; sync(); };
-    if ($('#ciKey')) $('#ciKey').onchange = e => { state.rf.key = e.target.value.trim(); save(); };
     $('#ciRun').onclick = async () => {
-      if ($('#ciKey') && $('#ciKey').value.trim()) { state.rf.key = $('#ciKey').value.trim(); save(); }
       const box = $('#ciRes'), btn = $('#ciRun'), k = Math.max(1, +$('#ciCourts').value || 1);
-      if (!state.rf.key) { box.innerHTML = '<div class="note">Add your Roboflow key first.</div>'; return; }
+      const live = !!rfKey();
       btn.disabled = true; box.innerHTML = '<div class="note vio" id="ciProg">Reading the video…</div>';
       try {
-        const frames = await sampleFrames(vfile, 8, t => { const p = $('#ciProg'); if (p) p.textContent = t; }), counts = [];
-        for (let i = 0; i < frames.length; i++) {
-          const p = $('#ciProg'); if (p) p.textContent = 'Roboflow is counting players · frame ' + (i + 1) + ' of ' + frames.length + '…';
-          const d = await rfInfer({ b64: frames[i] }, PB_MODEL); counts.push(countOf(d.predictions, PB_MODEL, 0.4));
+        const counts = [];
+        if (live) {
+          const frames = await sampleFrames(vfile, 8, t => { const p = $('#ciProg'); if (p) p.textContent = t; });
+          for (let i = 0; i < frames.length; i++) {
+            const p = $('#ciProg'); if (p) p.textContent = 'Roboflow is counting players · frame ' + (i + 1) + ' of ' + frames.length + '…';
+            const d = await rfInfer({ b64: frames[i] }, PB_MODEL); counts.push(countOf(d.predictions, PB_MODEL, 0.4));
+          }
+        } else {
+          await new Promise(r => setTimeout(r, 1200));
+          FRAMES.forEach(f => counts.push(countOf(f.preds, PB_MODEL, 0.4)));
         }
         const sorted = counts.slice().sort((a, b) => a - b), n = sorted[Math.floor(sorted.length / 2)], occ = Math.min(1, n / (k * 4));
         lv = levelFromOcc(occ); vres = { n, k, occ, counts };
         const fake = { courts: k }, rows = boardData(fake, { count: n, cap: k * 4 }), col = LEVELS[lv - 1].color;
         box.innerHTML = '<div class="vres"><div class="vtop"><div><small>Players counted</small><b>' + n + '</b></div><div><small>Courts</small><b>' + k + '</b></div><div><small>Level</small><b style="color:' + col + '">' + LEVELS[lv - 1].label + '</b></div></div>' +
           '<div class="pds" style="margin:10px 0 4px;flex-wrap:wrap">' + rows.rows.map(r => paddleSVG(r > 0, col, 18)).join('') + '</div>' +
-          '<div class="muted">' + n + ' players ÷ (' + k + ' courts × 4) = ' + Math.round(occ * 100) + '% full. Frame counts: ' + counts.join(', ') + ' (median used).</div></div>';
+          '<div class="muted">' + n + ' players ÷ (' + k + ' courts × 4) = ' + Math.round(occ * 100) + '% full. Frame counts: ' + counts.join(', ') + ' (median used).</div>' + (live ? '' : '<div class="note" style="margin-bottom:0">Demo result: the live Roboflow connection is not switched on yet, so this uses recorded Roboflow detections instead of your video.</div>') + '</div>';
       } catch (err) { box.innerHTML = '<div class="note">' + esc(err.message) + '</div>'; }
       btn.disabled = false; sync();
     };
@@ -537,7 +541,7 @@ const lab = { mode: 'sample', fi: 0, el: null, w: 640, h: 360, preds: [], conf: 
 function modelMeta(id) { return MODELS.find(m => m.id === id) || { id, name: id, count: ['player', 'people', 'person', 'tennis-player'] }; }
 function countOf(preds, modelId, conf) { const cls = modelMeta(modelId).count; return preds.filter(p => p.confidence >= conf && cls.includes(String(p.class).toLowerCase())).length; }
 async function rfInfer(src, model) {
-  const key = state.rf.key; if (!key) throw new Error('Add a Roboflow API key first.');
+  const key = rfKey(); if (!key) throw new Error('Add a Roboflow API key first.');
   const url = 'https://serverless.roboflow.com/' + (model || state.rf.model) + '?api_key=' + encodeURIComponent(key) + '&confidence=25&overlap=50';
   let res;
   if (src.url) res = await fetch(url + '&image=' + encodeURIComponent(src.url), { method: 'POST' });
@@ -568,8 +572,8 @@ async function useWebcam() {
 }
 async function labRun() {
   if (lab.busy) return;
-  if (lab.mode === 'sample' && !state.rf.key) { lab.preds = FRAMES[lab.fi].preds.slice(); lab.raw = { recorded: true, model: FRAMES[lab.fi].model, image: { width: lab.w, height: lab.h }, predictions: FRAMES[lab.fi].preds }; lab.live = false; renderLabStats(); toast('Showing recorded Roboflow output. Add a key to run live.'); return; }
-  if (!state.rf.key) { toast('Add your Roboflow key above to run live inference.'); return; }
+  if (lab.mode === 'sample' && !rfKey()) { lab.preds = FRAMES[lab.fi].preds.slice(); lab.raw = { recorded: true, model: FRAMES[lab.fi].model, image: { width: lab.w, height: lab.h }, predictions: FRAMES[lab.fi].preds }; lab.live = false; renderLabStats(); toast('Showing recorded Roboflow output. Add a key to run live.'); return; }
+  if (!rfKey()) { toast('Add your Roboflow key above to run live inference.'); return; }
   if (!lab.el) { toast('Pick a frame first.'); return; }
   lab.busy = true; const btn = $('#labRun'); if (btn) btn.textContent = 'Running…';
   try {
@@ -606,8 +610,8 @@ function labFrame() {
     ctx.strokeStyle = BOXCOL[cl] || '#fff'; ctx.lineWidth = isP ? 3 : 2; if (!isP) ctx.setLineDash([10, 8]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
     if (isP || cl === 'ref') { const t = p.class + ' ' + p.confidence.toFixed(2); ctx.font = '600 ' + Math.max(18, cv.width / 48) + 'px Inter'; const tw = ctx.measureText(t).width + 10, th = Math.max(22, cv.width / 40); ctx.fillStyle = BOXCOL[cl] || '#fff'; ctx.fillRect(x, y - th, tw, th); ctx.fillStyle = '#0b1220'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 5, y - th / 2); ctx.textBaseline = 'alphabetic'; }
   });
-  if (lab.auto && !lab.busy && state.rf.key && performance.now() - lab.last > 2500) { lab.last = performance.now(); labRun(); }
-  if (lab.auto && !state.rf.key && lab.el && lab.el.tagName === 'VIDEO') { /* video plays; add key to analyse */ }
+  if (lab.auto && !lab.busy && rfKey() && performance.now() - lab.last > 2500) { lab.last = performance.now(); labRun(); }
+  if (lab.auto && !rfKey() && lab.el && lab.el.tagName === 'VIDEO') { /* video plays; add key to analyse */ }
   if (performance.now() % 500 < 40) renderLabStats();
 }
 function renderLab() {
