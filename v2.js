@@ -14,10 +14,10 @@ const SP = {
   volleyball: { icon: '🏐', name: 'Volleyball', per: 12 }
 };
 const ST = {
-  available: { label: 'Open', color: 'var(--green)' },
-  busy: { label: 'Busy', color: 'var(--amber)' },
-  full: { label: 'Full', color: 'var(--red)' },
-  unknown: { label: 'No data', color: 'var(--grey)' }
+  available: { label: 'Open', color: 'var(--green)', tint: '#e0f5ea', ink: '#0d7a4b' },
+  busy: { label: 'Busy', color: 'var(--amber)', tint: '#fff1d6', ink: '#a15c00' },
+  full: { label: 'Full', color: 'var(--red)', tint: '#ffe5e3', ink: '#c5221a' },
+  unknown: { label: 'No data', color: 'var(--grey)', tint: '#eef1f5', ink: '#5d6b7e' }
 };
 const LEVELS = [
   { n: 1, label: 'Empty', occ: 0.05, color: '#16a34a' },
@@ -136,7 +136,7 @@ function srcBadge(r) {
   if (r.src === 'community') return '<span class="src">👥 ' + r.n + ' report' + (r.n > 1 ? 's' : '') + ' · ' + ago(r.ts) + '</span>';
   return '<span class="src">No reports yet</span>';
 }
-const pill = st => '<span class="pill" style="background:' + ST[st].color + '">' + ST[st].label + '</span>';
+const pill = st => '<span class="pill" style="background:' + ST[st].tint + ';color:' + ST[st].ink + '"><i style="background:' + ST[st].color + '"></i>' + ST[st].label + '</span>';
 function waitEst(r) { if (r.occ == null || r.occ < .85) return 0; return Math.max(5, Math.round(((r.count != null ? r.count : r.occ * r.cap) - r.cap * .8) * 4)); }
 function dist(c) {
   const p = state.pos || { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
@@ -147,13 +147,15 @@ function dist(c) {
 
 /* ---------- toast / modal ---------- */
 function toast(msg) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; $('#toasts').appendChild(d); setTimeout(() => d.remove(), 3400); }
-function modal(html) { const m = $('#modal'); m.innerHTML = '<div class="modal"><div class="sheet">' + html + '</div></div>'; $('.modal', m).addEventListener('click', e => { if (e.target.classList.contains('modal')) closeModal(); }); }
+function modal(html) { const m = $('#modal'); m.innerHTML = '<div class="modal"><div class="sheet"><div class="grabber"></div>' + html + '</div></div>'; $('.modal', m).addEventListener('click', e => { if (e.target.classList.contains('modal')) closeModal(); }); }
 function closeModal() { $('#modal').innerHTML = ''; }
 
 /* ---------- map ---------- */
 let map, markers = {};
 function initMap() {
-  map = L.map('map', { zoomControl: true, attributionControl: true }).setView(DEFAULT_CENTER, 12);
+  map = L.map('map', { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, 12);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.attribution({ position: 'topright', prefix: false }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
   COURTS.forEach(c => {
     const m = L.marker([c.lat, c.lng], { icon: pinIcon(c) }).addTo(map);
@@ -165,7 +167,7 @@ function initMap() {
 function pinIcon(c) {
   const r = reading(c), st = statusOf(r.occ);
   const lbl = r.count != null ? r.count : (r.occ == null ? '?' : LEVELS[Math.min(4, Math.floor(r.occ * 5))].n);
-  return L.divIcon({ className: '', html: '<div class="pin s-' + st + (state.sel === c.id ? ' sel' : '') + '"><span>' + lbl + '</span></div>', iconSize: [34, 34], iconAnchor: [17, 34] });
+  return L.divIcon({ className: '', html: '<div class="pin s-' + st + (state.sel === c.id ? ' sel' : '') + '"><span>' + lbl + '</span></div>', iconSize: [34, 42], iconAnchor: [17, 42] });
 }
 function updatePins() {
   COURTS.forEach(c => {
@@ -176,7 +178,27 @@ function updatePins() {
     if (!vis && map.hasLayer(m)) map.removeLayer(m);
   });
 }
-function fitAll() { const v = COURTS.filter(matches); if (v.length) map.fitBounds(L.latLngBounds(v.map(c => [c.lat, c.lng])), { padding: [40, 40], maxZoom: 14 }); }
+/* bottom sheet (mobile) + map padding so pins stay clear of the panel */
+const sheet = { d: 'half' };
+function sheetHeights() { const H = ($('#v-explore') && $('#v-explore').clientHeight) || 600; return { peek: 176, half: Math.round(H * .5), full: H - 6 }; }
+function applySheet(anim) {
+  const p = $('#panel'); if (!p) return;
+  if (!isMobile()) { p.style.height = ''; p.style.transition = ''; p.classList.remove('peek', 'full'); return; }
+  p.style.transition = anim ? 'height .3s cubic-bezier(.2,.8,.2,1)' : 'none';
+  p.style.height = sheetHeights()[sheet.d] + 'px';
+  p.classList.toggle('peek', sheet.d === 'peek'); p.classList.toggle('full', sheet.d === 'full');
+}
+function setSheet(d, anim = true) { sheet.d = d; applySheet(anim); }
+function mapPad() {
+  if (isMobile()) { const hs = sheetHeights(); return { paddingTopLeft: [28, 36], paddingBottomRight: [28, Math.min(hs[sheet.d], hs.half) + 16] }; }
+  return { paddingTopLeft: [444, 50], paddingBottomRight: [60, 50] };
+}
+function fitAll() { const v = COURTS.filter(matches); if (v.length) map.fitBounds(L.latLngBounds(v.map(c => [c.lat, c.lng])), { ...mapPad(), maxZoom: 14 }); }
+function focusCourt(c) {
+  const z = Math.max(map.getZoom(), 14), p = map.project([c.lat, c.lng], z), hs = sheetHeights();
+  const off = isMobile() ? L.point(0, Math.min(hs[sheet.d], hs.half) / 2) : L.point(-208, 0);
+  map.flyTo(map.unproject(p.add(off), z), z, { duration: .6 });
+}
 
 /* ---------- filters / list ---------- */
 function matches(c) {
@@ -191,37 +213,37 @@ function sparkHTML(c) {
   for (let i = 0; i < 10 && h0 + i <= 22; i++) { const v = futureOcc(c, h0 + i, new Date().getDay()); out += '<i style="height:' + Math.max(14, v * 100) + '%;background:' + ST[statusOf(v)].color + '"></i>'; }
   return '<div class="spark" title="Forecast, next hours">' + out + '</div>';
 }
+const playersTxt = r => r.count != null ? r.count + '<i>/' + r.cap + '</i>' : r.occ != null ? '≈' + Math.round(r.occ * r.cap) + '<i>/' + r.cap + '</i>' : '–';
 function detailLine(r) {
   const base = r.count != null ? r.count + ' of ' + r.cap + ' players' : r.occ != null ? '≈ ' + Math.round(r.occ * r.cap) + ' of ' + r.cap + ' players' : 'No reports yet';
   const w = waitEst(r); return base + (w ? ' · ~' + w + ' min wait' : '');
 }
 function cardHTML(c) {
   const r = reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id);
+  const wt = waitEst(r), pct = r.occ != null ? Math.round(r.occ * 100) : 0;
   return '<article class="court" tabindex="0" data-open="' + c.id + '" aria-label="' + esc(c.name) + ', ' + ST[st].label + '">' +
-    '<div class="rbar" style="background:' + ST[st].color + '"></div><div class="cbody">' +
-    '<div class="ctop"><div><div class="nm">' + esc(c.name) + '</div><div class="sub">' + SP[c.sport].icon + ' ' + SP[c.sport].name + ' · ' + c.courts + ' court' + (c.courts > 1 ? 's' : '') + ' · ' + dist(c).toFixed(1) + ' mi</div></div>' +
-    '<button class="fav ' + (fav ? 'on' : '') + '" data-fav="' + c.id + '" aria-label="' + (fav ? 'Remove from' : 'Add to') + ' favorites">' + (fav ? '♥' : '♡') + '</button></div>' +
-    '<div class="crow"><div><div class="state" style="color:' + ST[st].color + '">' + ST[st].label.toUpperCase() + '</div><div class="cdet">' + detailLine(r) + '</div></div>' + sparkHTML(c) + '</div>' +
-    '<div class="csrc">' + srcBadge(r) + '</div></div></article>';
+    '<div class="chead"><div class="av">' + SP[c.sport].icon + '</div><div class="ct"><div class="nm">' + esc(c.name) + '</div><div class="sub">' + SP[c.sport].name + ' · ' + c.courts + ' court' + (c.courts > 1 ? 's' : '') + ' · ' + dist(c).toFixed(1) + ' mi</div></div>' + pill(st) + '</div>' +
+    '<div class="stats3"><div><small>Players</small><b>' + playersTxt(r) + '</b></div><div><small>Wait</small><b class="t">' + (r.occ == null ? '–' : wt ? '~' + wt + ' min' : 'None') + '</b></div><div><small>Next hours</small>' + sparkHTML(c) + '</div></div>' +
+    '<div class="capbar"><i style="width:' + Math.max(r.occ != null ? 4 : 0, pct) + '%;background:' + ST[st].color + '"></i></div>' +
+    '<div class="cfoot">' + srcBadge(r) + '<button class="fav ' + (fav ? 'on' : '') + '" data-fav="' + c.id + '" aria-label="' + (fav ? 'Remove from' : 'Add to') + ' favorites">' + (fav ? '♥' : '♡') + '</button></div></article>';
 }
 function chipsHTML() {
   return ['all', ...Object.keys(SP)].map(s => '<button class="chip ' + (state.sport === s ? 'on' : '') + '" data-sport="' + s + '">' + (s === 'all' ? 'All' : SP[s].icon + ' ' + SP[s].name) + '</button>').join('');
 }
+const GRAB = '<div class="grab" aria-label="Drag to resize"><i></i></div>';
 function renderPanel() {
-  const p = $('#panel'), ex = $('#v-explore');
-  ex.classList.toggle('has-sel', !!state.sel); ex.classList.toggle('mob-map', state.mob === 'map');
-  const vt = $('#viewToggle'); if (vt) vt.textContent = state.mob === 'map' ? '☰  List' : '🗺  Map';
-  const mc = $('#mapChips'); if (mc) mc.innerHTML = chipsHTML();
+  const p = $('#panel');
   if (state.sel) { renderDetail(); return; }
   const list = COURTS.filter(matches).sort((a, b) => dist(a) - dist(b));
   const favs = COURTS.filter(c => state.favs.includes(c.id));
-  p.innerHTML =
-    '<div class="h1">Courts near San Francisco</div>' +
-    '<div class="search"><input id="q" type="search" aria-label="Search courts" placeholder="Search courts or sports" value="' + esc(state.q) + '"><button class="btn primary" id="addUpd">Report</button></div>' +
+  p.innerHTML = GRAB +
+    '<div class="h1">Courts nearby</div>' +
+    '<div class="hint">' + (state.track === 'vision' ? 'Live player counts from cameras. Courts without a camera use check-ins.' : 'Status from recent player check-ins.') + '</div>' +
+    '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search courts" placeholder="Search courts or sports" value="' + esc(state.q) + '"></div>' +
     '<div class="chips" id="sportChips">' + chipsHTML() + '</div>' +
-    '<div class="chips">' + ['all', 'available', 'busy', 'full'].map(s => '<button class="chip ' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any status' : ST[s].label) + '</button>').join('') + '</div>' +
-    (favs.length ? '<div class="h2">Favorites</div><div id="favs">' + favs.map(cardHTML).join('') + '</div>' : '') +
-    '<div class="h2">All courts · ' + list.length + '</div><div id="cards">' + (list.map(cardHTML).join('') || '<div class="card muted">No courts match those filters.</div>') + '</div>';
+    '<div class="seg full" role="group" aria-label="Status filter">' + ['all', 'available', 'busy', 'full'].map(s => '<button class="' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any' : ST[s].label) + '</button>').join('') + '</div>' +
+    (favs.length ? '<div class="h2 big">Saved</div><div id="favs">' + favs.map(cardHTML).join('') + '</div>' : '') +
+    '<div class="h2 big" style="margin-top:20px">Nearby · ' + list.length + '</div><div id="cards">' + (list.map(cardHTML).join('') || '<div class="card muted">No courts match those filters.</div>') + '</div>';
 }
 function refreshCards() {
   if (state.sel) { updateDetail(); return; }
@@ -274,8 +296,12 @@ function forecastHTML(c) {
   return bestTxt + '<div class="blk"><div class="fc">' + axis + free + '<div class="lock"><div class="fc">' + paid + '</div>' + (lock ? '<div class="veil"><div><b>5-day forecast</b><div class="muted" style="margin:4px 0 8px">Unlock days 3 to 5 with Premium</div><button class="btn primary sm" id="premBtn">Unlock · $3.99/mo</button></div></div>' : '') + '</div></div>' +
     '<div class="muted" style="margin-top:10px">Crowd forecast is modelled from typical hourly patterns until enough real data exists. ' + (wx[c.id] && wx[c.id].error ? 'Weather unavailable right now.' : w ? 'Weather by Open-Meteo. Striped cells = rain likely.' : 'Loading weather…') + '</div></div>';
 }
-function rateHTML(r, st) {
-  return '<small>RIGHT NOW</small><b id="rateTxt">' + ST[st].label.toUpperCase() + '</b>';
+const ringHTML = (r, st) => {
+  const C = 2 * Math.PI * 41, pct = r.occ != null ? Math.round(r.occ * 100) : null;
+  return '<div class="ring"><svg viewBox="0 0 100 100"><circle class="trk" cx="50" cy="50" r="41"/><circle class="prg" cx="50" cy="50" r="41" stroke="' + ST[st].color + '" stroke-dasharray="' + (r.occ != null ? (C * Math.max(.02, r.occ)).toFixed(1) : 0) + ' ' + C.toFixed(1) + '"/></svg><div class="rv"><b>' + (pct != null ? pct + '%' : '–') + '</b><small>full</small></div></div>';
+};
+function heroInner(r, st) {
+  return ringHTML(r, st) + '<div class="hi"><small>Right now</small><div class="hs" style="color:' + ST[st].color + '">' + ST[st].label + '</div><div class="hd">' + detailLine(r) + '</div><div id="dStat">' + srcBadge(r) + '</div></div>';
 }
 function renderDetail() {
   const c = byId(state.sel), r = reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id), alerted = state.alerts.includes(c.id);
@@ -284,39 +310,41 @@ function renderDetail() {
   const tab = state.tab || 'report', ch = chartHTML(c);
   let body = '';
   if (tab === 'report') {
-    body = (hasCam ? '<div class="cam" style="margin-bottom:12px"><canvas id="camMain"></canvas><span class="tag"><i></i>LIVE · ROBOFLOW</span><span class="hud" id="camHud"></span></div><div class="muted" style="margin:-4px 0 12px">' + (state.labOv[c.id] ? 'Lab frame. ' : 'Simulated feed. ') + 'Only the player count leaves the camera. No video is stored.</div>' : '') +
-      '<div class="kv"><div>Players<b id="dPlayers">' + (r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap) + '</b></div><div>Wait<b id="dWait">' + (waitEst(r) ? '~' + waitEst(r) + ' min' : 'None') + '</b></div><div>Courts<b>' + c.courts + '</b></div><div>Hours<b style="font-size:12px">' + esc(c.hours.replace(' - ', '–')) + '</b></div></div>' +
-      '<div class="blk"><div class="h2">Busy hours · typical day</div><b>Quietest: ' + ch.best + '</b><div class="lock">' + ch.html + (state.premium ? '' : '<div class="veil"><div><b>Premium analytics</b><div class="muted" style="margin:4px 0 8px">Hourly traffic and trends</div><button class="btn primary sm" id="premBtn">Unlock · $3.99/mo</button></div></div>') + '</div></div>' +
-      '<div class="blk"><div class="h2">Amenities</div>' + c.amenities.map(a => '<span class="badge off" style="color:var(--ink2)">' + esc(a) + '</span>').join('') + '</div>';
+    body = (hasCam ? '<div class="cam" style="margin-bottom:8px"><canvas id="camMain"></canvas><span class="tag"><i></i>LIVE · ROBOFLOW</span><span class="hud" id="camHud"></span></div><div class="muted" style="margin:0 4px 12px">' + (state.labOv[c.id] ? 'Lab frame. ' : 'Simulated feed. ') + 'Only the player count leaves the camera. No video is stored.</div>' : '') +
+      '<div class="tiles"><div class="tile"><small>Players</small><b id="dPlayers">' + (r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap) + '</b></div><div class="tile"><small>Wait</small><b id="dWait">' + (waitEst(r) ? '~' + waitEst(r) + ' min' : 'None') + '</b></div><div class="tile"><small>Courts</small><b>' + c.courts + '</b></div><div class="tile"><small>Hours</small><b class="sm">' + esc(c.hours.replace(' - ', '–')) + '</b></div></div>' +
+      '<div class="blk"><div class="h2">Busy hours · typical day</div><b>Quietest: ' + ch.best + '</b><div class="lock">' + ch.html + (state.premium ? '' : '<div class="veil"><div><b>Premium analytics</b><div class="muted" style="margin:4px 0 10px">Hourly traffic and trends</div><button class="btn primary sm" id="premBtn">Unlock · $3.99/mo</button></div></div>') + '</div></div>' +
+      '<div class="blk"><div class="h2">Amenities</div>' + c.amenities.map(a => '<span class="src" style="display:inline-block;margin:0 6px 6px 0">' + esc(a) + '</span>').join('') + '</div>';
   } else if (tab === 'forecast') body = forecastHTML(c);
-  else body = '<div class="blk"><div class="h2">Recent check-ins</div>' + (recent.length ? recent.map(x => '<div class="rep"><span class="lv" style="background:' + LEVELS[x.level - 1].color + '">' + x.level + '</span><div style="flex:1"><b>' + LEVELS[x.level - 1].label + '</b> <span class="muted">by ' + esc(x.user) + '</span></div><span class="muted">' + ago(x.ts) + '</span></div>').join('') : '<div class="muted">No check-ins yet. Be the first.</div>') + '</div>';
-  $('#panel').innerHTML =
-    '<button class="back" id="backBtn">‹ All courts</button>' +
+  else body = '<div class="blk"><div class="h2">Check-ins</div>' + (recent.length ? recent.map(x => '<div class="rep"><span class="lv" style="background:' + LEVELS[x.level - 1].color + '">' + x.level + '</span><div style="flex:1"><b>' + esc(x.user) + '</b> reported <b>' + LEVELS[x.level - 1].label + '</b></div><span class="muted">' + ago(x.ts) + '</span></div>').join('') : '<div class="muted">No check-ins yet. Be the first.</div>') + '</div>';
+  $('#panel').innerHTML = GRAB +
+    '<button class="back" id="backBtn">‹ Courts</button>' +
     '<div class="dtitle">' + esc(c.name) + '</div><div class="dsub">' + SP[c.sport].icon + ' ' + SP[c.sport].name + ' · ' + esc(c.address) + '</div>' +
-    '<div class="rate" id="rate" style="background:' + ST[st].color + '"><div id="rateL">' + rateHTML(r, st) + '</div><div class="rr" id="rateR">' + detailLine(r) + '</div></div>' +
-    '<div class="csrc" id="dStat" style="margin-top:8px">' + srcBadge(r) + '</div>' +
-    '<div class="tabs" role="tablist">' + [['report', 'Report'], ['forecast', 'Forecast'], ['checkins', 'Check-ins']].map(t => '<button role="tab" data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body +
-    '<div class="actbar"><button class="btn primary" id="ciBtn">Check in</button><button class="btn" id="favBtn" aria-label="Save court">' + (fav ? '♥ Saved' : '♡ Save') + '</button><button class="btn" id="alBtn" aria-label="Alert me when open">' + (alerted ? '🔔 On' : '🔕 Alert') + '</button></div>';
+    '<div class="actions"><button class="btn primary" id="ciBtn">Check in</button>' +
+    '<button class="rbtn ' + (fav ? 'on' : '') + '" id="favBtn" aria-label="Save court"><span>' + (fav ? '♥' : '♡') + '</span>' + (fav ? 'Saved' : 'Save') + '</button>' +
+    '<button class="rbtn ' + (alerted ? 'on' : '') + '" id="alBtn" aria-label="Alert me when open"><span>' + (alerted ? '🔔' : '🔕') + '</span>' + (alerted ? 'Alert on' : 'Alert') + '</button>' +
+    '<a class="rbtn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + c.lat + ',' + c.lng + '"><span>↗</span>Directions</a></div>' +
+    '<div class="hero" id="hero">' + heroInner(r, st) + '</div>' +
+    '<div class="seg full tabs" role="tablist">' + [['report', 'Report'], ['forecast', 'Forecast'], ['checkins', 'Check-ins']].map(t => '<button role="tab" data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body;
   if (hasCam && tab === 'report') registerCam($('#camMain'), c.id, true);
 }
 function updateDetail() {
   const c = byId(state.sel); if (!c) return;
   const r = reading(c), st = statusOf(r.occ), set = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
-  const rt = $('#rate'); if (rt) rt.style.background = ST[st].color;
-  set('#rateL', rateHTML(r, st)); set('#rateR', detailLine(r)); set('#dStat', srcBadge(r));
+  set('#hero', heroInner(r, st));
   set('#dPlayers', r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap);
   set('#dWait', waitEst(r) ? '~' + waitEst(r) + ' min' : 'None');
 }
 const isMobile = () => window.matchMedia('(max-width:900px)').matches;
 function openCourt(id) {
-  state.sel = +id; state.tab = 'report'; cams.length = 0; $('#peek').innerHTML = '';
-  if (isMobile()) state.mob = 'list';
+  state.sel = +id; state.tab = 'report'; cams.length = 0;
+  if (isMobile() && sheet.d === 'peek') sheet.d = 'half';
   go('explore', true); updatePins();
-  const c = byId(id); if (!isMobile()) map.flyTo([c.lat, c.lng], Math.max(map.getZoom(), 14), { duration: .6 });
+  if (isMobile()) setSheet(sheet.d === 'full' ? 'half' : sheet.d);
+  focusCourt(byId(id));
   $('#panel').scrollTop = 0;
 }
 function closeCourt() { state.sel = null; cams.length = 0; renderPanel(); updatePins(); }
-function pinClick(id) { if (isMobile() && state.mob === 'map') { $('#peek').innerHTML = cardHTML(byId(id)); } else openCourt(id); }
+function pinClick(id) { openCourt(id); }
 
 /* ---------- camera canvases (simulated feeds) ---------- */
 const cams = [];  // {canvas, id, big}
@@ -424,12 +452,16 @@ function fireAlert(c) {
 /* ---------- profile ---------- */
 function renderProfile() {
   const n = state.checkins.length, pts = state.user.points;
-  const badges = [['First check-in', n >= 1], ['Regular (5)', n >= 5], ['Court scout (50 pts)', pts >= 50], ['Early bird', state.checkins.some(k => new Date(k.ts).getHours() < 8)], ['Night owl', state.checkins.some(k => new Date(k.ts).getHours() >= 21)]];
-  $('#v-profile').innerHTML = '<div class="page"><h1>' + esc(state.user.name) + '</h1><p class="lead">Your check-ins power the Community track and calibrate the Vision track. Data stays in this browser in the prototype.</p>' +
-    '<div class="grid2"><div><div class="card"><div class="stats"><div><b>' + n + '</b>Check-ins</div><div><b>' + pts + '</b>Points</div><div><b>' + badges.filter(b => b[1]).length + '</b>Badges</div></div><div style="margin-top:10px">' + badges.map(b => '<span class="badge ' + (b[1] ? '' : 'off') + '">' + b[0] + '</span>').join('') + '</div></div>' +
-    '<div class="card"><div class="h2" style="margin-top:0">My check-ins</div>' + (n ? state.checkins.slice(0, 15).map(k => '<div class="rep"><span class="lv" style="background:' + LEVELS[k.level - 1].color + '">' + k.level + '</span><div style="flex:1"><b>' + esc(byId(k.court).name) + '</b><div class="muted">' + esc(k.comment || LEVELS[k.level - 1].label) + '</div></div><span class="muted">' + ago(k.ts) + '</span></div>').join('') : '<div class="muted">Nothing yet.</div>') + '</div></div>' +
-    '<div><div class="card"><div class="h2" style="margin-top:0">Plan</div><b>' + (state.premium ? 'Premium (demo)' : 'Free') + '</b><div class="muted" style="margin:4px 0 10px">Premium: busy-hour analytics, predictions, history.</div><button class="btn ' + (state.premium ? '' : 'primary') + ' block" id="premToggle">' + (state.premium ? 'Switch to Free' : 'Unlock Premium · $3.99/mo') + '</button></div>' +
-    '<div class="card"><div class="h2" style="margin-top:0">Privacy</div><div class="muted">Camera data is counted, not stored. <a href="#" id="privLink">How COURTS handles data</a></div></div></div></div></div>';
+  const badges = [['First check-in', '🥇', n >= 1], ['Regular · 5', '🔥', n >= 5], ['Scout · 50 pts', '🧭', pts >= 50], ['Early bird', '🌅', state.checkins.some(k => new Date(k.ts).getHours() < 8)], ['Night owl', '🌙', state.checkins.some(k => new Date(k.ts).getHours() >= 21)]];
+  const days = [...Array(7).keys()].map(i => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); const t0 = d.getTime(); return { d, n: state.checkins.filter(k => k.ts >= t0 && k.ts < t0 + 864e5).length, today: i === 6 }; });
+  const mx = Math.max(1, ...days.map(x => x.n));
+  $('#v-profile').innerHTML = '<div class="page"><div class="phead"><div class="avatar">' + esc(state.user.name.charAt(0).toUpperCase()) + '</div><div><h1>' + esc(state.user.name) + '</h1><p class="lead">Your check-ins power the Community track and calibrate the Vision track. Data stays in this browser in the prototype.</p></div></div>' +
+    '<div class="grid2"><div><div class="card"><div class="bigstats"><div><b>' + n + '</b>Check-ins</div><div><b>' + pts + '</b>Points</div><div><b>' + badges.filter(b => b[2]).length + '</b>Trophies</div></div></div>' +
+    '<div class="card"><div class="h2">This week</div><div class="week">' + days.map(x => '<div class="' + (x.today ? 'today' : '') + '"><i style="height:' + Math.max(6, x.n / mx * 78) + 'px"></i>' + x.d.toLocaleDateString('en-US', { weekday: 'narrow' }) + '</div>').join('') + '</div></div>' +
+    '<div class="card"><div class="h2">My check-ins</div>' + (n ? state.checkins.slice(0, 15).map(k => '<div class="rep"><span class="lv" style="background:' + LEVELS[k.level - 1].color + '">' + k.level + '</span><div style="flex:1"><b>' + esc(byId(k.court).name) + '</b><div class="muted">' + esc(k.comment || LEVELS[k.level - 1].label) + '</div></div><span class="muted">' + ago(k.ts) + '</span></div>').join('') : '<div class="muted">Nothing yet. Tap the blue + to check in.</div>') + '</div></div>' +
+    '<div><div class="card"><div class="h2">Trophy case</div><div class="trophies">' + badges.map(b => '<div class="troph ' + (b[2] ? '' : 'off') + '"><span>' + b[1] + '</span>' + b[0] + '</div>').join('') + '</div></div>' +
+    '<div class="card"><div class="h2">Plan</div><b>' + (state.premium ? 'Premium (demo)' : 'Free') + '</b><div class="muted" style="margin:4px 0 12px">Premium: busy-hour analytics, predictions, history.</div><button class="btn ' + (state.premium ? '' : 'primary') + ' block" id="premToggle">' + (state.premium ? 'Switch to Free' : 'Unlock Premium · $3.99/mo') + '</button></div>' +
+    '<div class="card"><div class="h2">Privacy</div><div class="muted">Camera data is counted, not stored. <a href="#" id="privLink">How COURTS handles data</a></div></div></div></div></div>';
 }
 function openPrivacy() {
   modal('<h3>Privacy by design</h3><div class="muted">How COURTS treats camera and check-in data. Written against the GDPR principles (lawfulness, purpose limitation, data minimisation, storage limitation, transparency). Not legal advice; have counsel review before any real camera pilot.</div>' +
@@ -498,7 +530,7 @@ function renderLabStats() {
   set('#plModel', esc(modelMeta(state.rf.model).name)); set('#plModelS', lab.live ? 'live inference' : 'recorded output');
   set('#plCount', s.n + ' player' + (s.n === 1 ? '' : 's')); set('#plCountS', 'conf ≥ ' + lab.conf.toFixed(2));
   set('#plOcc', Math.round(s.occ * 100) + '% of ' + s.k); set('#plOccS', s.wait ? '~' + s.wait + ' min wait' : 'no wait');
-  set('#plStat', pill(s.st)); set('#labBig', '<b style="font-size:38px;font-family:\'Space Grotesk\',Inter,sans-serif">' + s.n + '</b> players · ' + pill(s.st));
+  set('#plStat', pill(s.st)); set('#labBig', '<b style="font-size:38px;letter-spacing:-.03em">' + s.n + '</b> players · ' + pill(s.st));
   set('#confV', lab.conf.toFixed(2)); const j = $('#labJson'); if (j) j.textContent = JSON.stringify(lab.raw ? { ...lab.raw, predictions: lab.raw.predictions.slice(0, 6).concat(lab.raw.predictions.length > 6 ? ['… +' + (lab.raw.predictions.length - 6) + ' more'] : []) } : { note: 'Run Roboflow to see the raw response' }, null, 1);
 }
 const BOXCOL = { player: '#a78bfa', people: '#a78bfa', person: '#a78bfa', 'tennis-player': '#a78bfa', ref: '#94a3b8', hoop: '#fb923c', court: '#38bdf8' };
@@ -568,14 +600,15 @@ const ICONS = {
   profile: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
 };
 const svgIc = k => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[k] + '</svg>';
-function navItems() { return [['explore', 'Courts'], ...(state.track === 'vision' ? [['lab', 'Cams']] : []), ['alerts', 'Alerts'], ['profile', 'Profile']]; }
+function navItems() { return [['explore', 'Courts'], ...(state.track === 'vision' ? [['lab', 'Cams']] : []), ['alerts', 'Alerts'], ['profile', 'You']]; }
 function renderNav() {
   const items = navItems();
   $('#navtop').innerHTML = items.map(i => '<button data-view="' + i[0] + '" class="' + (state.view === i[0] ? 'on' : '') + '">' + i[1] + '</button>').join('');
-  $('#navbot').innerHTML = items.map(i => '<button data-view="' + i[0] + '" class="' + (state.view === i[0] ? 'on' : '') + '" aria-label="' + i[1] + '">' + svgIc(i[0]) + i[1] + '</button>').join('');
+  const tabs = items.map(i => '<button class="tabb ' + (state.view === i[0] ? 'on' : '') + '" data-view="' + i[0] + '" aria-label="' + i[1] + '">' + svgIc(i[0]) + i[1] + '</button>');
+  tabs.splice(Math.floor(items.length / 2), 0, '<button class="rec" id="fabCi" aria-label="Check in"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>');
+  $('#navbot').innerHTML = tabs.join('');
   $$('#trackSeg button').forEach(b => { b.classList.toggle('on', b.dataset.track === state.track); b.setAttribute('aria-pressed', b.dataset.track === state.track); });
   document.body.dataset.track = state.track;
-  $('#trackHint').textContent = state.track === 'vision' ? 'Live player counts from cameras. Courts without a camera use check-ins.' : 'Status from recent player check-ins.';
   const lg = $('#legend'); if (lg && !lg.querySelector('.lgn')) lg.insertAdjacentHTML('beforeend', '<span class="lgn muted"></span>'); if (lg) lg.querySelector('.lgn').textContent = state.track === 'vision' ? 'Pin = players seen' : 'Pin = crowd level 1–5';
 }
 function go(view, keepSel) {
@@ -583,7 +616,7 @@ function go(view, keepSel) {
   state.view = view; if (view !== 'explore' && !keepSel) { /* keep selection */ }
   $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'v-' + view));
   cams.length = 0;
-  if (view === 'explore') { renderPanel(); setTimeout(() => map && map.invalidateSize(), 50); }
+  if (view === 'explore') { renderPanel(); applySheet(false); setTimeout(() => map && map.invalidateSize(), 50); }
   if (view === 'lab') renderLab();
   if (view === 'alerts') renderAlerts();
   if (view === 'profile') renderProfile();
@@ -602,7 +635,6 @@ document.addEventListener('click', e => {
   let el;
   if ((el = t.closest('[data-fav]'))) { e.stopPropagation(); const id = +el.dataset.fav; state.favs = state.favs.includes(id) ? state.favs.filter(x => x !== id) : [...state.favs, id]; save(); refreshCards(); return; }
   if ((el = t.closest('[data-open]'))) { openCourt(el.dataset.open); return; }
-  if ((el = t.closest('#viewToggle'))) { state.mob = state.mob === 'map' ? 'list' : 'map'; $('#peek').innerHTML = ''; renderPanel(); if (state.mob === 'map') setTimeout(() => { map.invalidateSize(); fitAll(); }, 60); return; }
   if ((el = t.closest('#fabCi'))) { openCheckIn(); return; }
   if ((el = t.closest('#trackSeg button'))) { setTrack(el.dataset.track); return; }
   if ((el = t.closest('[data-view]'))) { go(el.dataset.view); return; }
@@ -610,12 +642,11 @@ document.addEventListener('click', e => {
   if ((el = t.closest('[data-sport]'))) { state.sport = el.dataset.sport; renderPanel(); updatePins(); fitAll(); return; }
   if ((el = t.closest('[data-status]'))) { state.status = el.dataset.status; renderPanel(); updatePins(); return; }
   if ((el = t.closest('[data-alert]'))) { const id = +el.dataset.alert; state.alerts = state.alerts.includes(id) ? state.alerts.filter(x => x !== id) : [...state.alerts, id]; save(); renderAlerts(); return; }
-  switch (t.id) {
+  switch ((t.closest('[id]') || {}).id) {
+    case 'topCi': openCheckIn(); break;
     case 'backBtn': closeCourt(); break;
-    case 'viewToggle': state.mob = state.mob === 'map' ? 'list' : 'map'; $('#peek').innerHTML = ''; renderPanel(); if (state.mob === 'map') setTimeout(() => { map.invalidateSize(); fitAll(); }, 60); break;
     case 'fabCi': openCheckIn(); break;
     case 'ciBtn': openCheckIn(state.sel); break;
-    case 'addUpd': openCheckIn(); break;
     case 'favBtn': { const id = state.sel; state.favs = state.favs.includes(id) ? state.favs.filter(x => x !== id) : [...state.favs, id]; save(); renderDetail(); break; }
     case 'alBtn': { const id = state.sel; state.alerts = state.alerts.includes(id) ? state.alerts.filter(x => x !== id) : [...state.alerts, id]; if (state.alerts.includes(id) && !state.favs.includes(id)) state.favs.push(id); save(); renderDetail(); toast(state.alerts.includes(id) ? 'You will be alerted when it opens' : 'Alert removed'); break; }
     case 'premBtn': case 'premToggle': state.premium = !state.premium; save(); if (state.view === 'profile') renderProfile(); else renderDetail(); toast(state.premium ? 'Premium unlocked (demo, no charge)' : 'Back to Free'); break;
@@ -628,6 +659,30 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-open]')) openCourt(e.target.dataset.open); });
 document.addEventListener('input', e => { if (e.target.id === 'q') { state.q = e.target.value; refreshCards(); updatePins(); } });
+
+
+/* ---------- bottom-sheet drag (mobile) ---------- */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest('.grab'); if (!g || !isMobile()) return;
+  const p = $('#panel'); drag = { y: e.clientY, h: p.offsetHeight, moved: false, ly: e.clientY, lt: Date.now(), v: 0 };
+  try { g.setPointerCapture(e.pointerId); } catch (err) {} p.style.transition = 'none';
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return; const hs = sheetHeights();
+  if (Math.abs(e.clientY - drag.y) > 4) drag.moved = true;
+  const now = Date.now(); drag.v = (e.clientY - drag.ly) / Math.max(1, now - drag.lt); drag.ly = e.clientY; drag.lt = now;
+  $('#panel').style.height = Math.max(hs.peek - 30, Math.min(hs.full, drag.h + (drag.y - e.clientY))) + 'px';
+});
+function endDrag() {
+  if (!drag) return; const hs = sheetHeights(), cur = $('#panel').offsetHeight; let t;
+  if (!drag.moved) t = sheet.d === 'peek' ? 'half' : sheet.d === 'half' ? 'full' : 'half';
+  else { const proj = cur - drag.v * 140; t = Object.keys(hs).sort((a, b) => Math.abs(hs[a] - proj) - Math.abs(hs[b] - proj))[0]; }
+  drag = null; setSheet(t);
+}
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+document.addEventListener('focusin', e => { if (e.target.id === 'q' && isMobile() && sheet.d === 'peek') setSheet('half'); });
+window.addEventListener('resize', () => { applySheet(false); if (map) map.invalidateSize(); });
 
 /* ---------- boot ---------- */
 function boot() {
