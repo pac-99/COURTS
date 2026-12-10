@@ -3,7 +3,7 @@
 (function () {
 'use strict';
 const A = window.App, { VENUES, store, state, toast } = A;
-const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const ENDPOINTS = ['https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass-api.de/api/interpreter']; /* public mirrors; each one is tried until one answers */
 /* small bounding boxes (south, west, north, east): light queries the shared server accepts. Covers Utah and California (a few border areas of neighbouring states fall inside). */
 const TILES = [[36.9, -114.2, 42.1, -108.9], [32.4, -124.6, 35.0, -114.0], [35.0, -124.6, 37.6, -117.5], [37.6, -124.6, 39.8, -118.0], [39.8, -124.6, 42.1, -119.5], [35.0, -117.5, 39.8, -114.0], [37.6, -118.0, 39.8, -117.5]];
 const q = t => '[out:json][timeout:40];nwr["sport"~"pickleball"](' + t.join(',') + ');out center tags;';
@@ -28,19 +28,20 @@ function apply(list, quiet) {
   if (!quiet) toast(VENUES.length + ' pickleball courts loaded');
   return n;
 }
+let good = null;
 async function fetchTile(t) {
-  let last;
-  for (const url of ENDPOINTS) {
+  let last, errs = [];
+  for (const url of (good ? [good, ...ENDPOINTS.filter(u => u !== good)] : ENDPOINTS)) {
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q(t)) });
       const text = await r.text();
       if (text.trim().startsWith('<')) { const m = text.match(/Error<\/strong>:\s*([^<]+)/); throw new Error(m ? m[1].trim().slice(0, 90) : 'server returned an error page (' + r.status + ')'); }
       if (!r.ok) throw new Error('server answered ' + r.status);
       const j = JSON.parse(text); if (j.remark && !j.elements.length) throw new Error(j.remark.slice(0, 90));
-      return j.elements.map(toVenue).filter(Boolean);
-    } catch (e) { last = e; }
+      good = url; return j.elements.map(toVenue).filter(Boolean);
+    } catch (e) { last = e; errs.push(new URL(url).hostname.split('.').slice(-2, -1)[0] + ': ' + e.message); }
   }
-  throw new Error((last && last.message) || 'network blocked');
+  throw new Error(errs.join(' | ').slice(0, 220) || 'network blocked');
 }
 A.osm = { status: 'loading', msg: 'Loading courts from OpenStreetMap…' };
 const setStatus = (status, msg) => { A.osm = { status, msg }; const h = A.$('#osmStatus'); if (h) { h.textContent = msg; h.className = 'hint osm ' + status; } };
