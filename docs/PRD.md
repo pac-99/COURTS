@@ -1,4 +1,4 @@
-# COURTS — PRD (working draft v0.3)
+# COURTS — PRD (working draft v0.4)
 
 Owner: Pac (Pierre-Alban Catogni) + Claude, building together. Earlier team PRD (Cade Jackman, Emeline Emerson, Pac) is superseded by this doc.
 Prototype: https://pac-99.github.io/COURTS/ · All-screens view: https://pac-99.github.io/COURTS/showcase.html · Repo: https://github.com/pac-99/courts (GitHub Pages from `main`)
@@ -24,8 +24,10 @@ Decision: venue list comes from **OpenStreetMap** (`sport=pickleball`, free, no 
 
 | Court type | Source | How |
 |---|---|---|
-| Has a camera | Computer vision (Roboflow) | Count players in the frame, divide by courts × 4 to get occupancy. |
-| No camera | Player check-ins (shared) | Player sets the level manually, or uploads a 360° video that Roboflow counts. |
+| Has a camera (none yet) | Computer vision (Roboflow) | Count players in the frame, divide by courts × 4 to get occupancy. |
+| No camera (all venues today) | Player check-ins (shared) | Player sets the level manually, or uploads a 360° video that Roboflow counts. |
+
+Priority: recent real check-ins (last 2 hours) win over any camera reading.
 
 Camera status for now: no real camera sites yet. The camera owner will provide the feed once a site exists. Until then the camera path is demo and must be labelled "demo".
 
@@ -49,16 +51,17 @@ Rules:
 - No horizontal scroll.
 
 ## 7. Current state (honest)
+The app was rewritten from this PRD (see `docs/ARCHITECTURE.md`): modular `src/`, no leftover camera wall, tracks or paywall.
 Live:
-- Shared check-ins: every check-in is saved to Supabase and read back by everyone (refresh every 20 s, last 48 h). Anonymous, no sign-in. Anonymous insert and read verified in the database; browser flow verified with the network mocked, not yet with a real submission.
-- Seeded fake community reports are switched off, so courts with no check-ins show "No reports yet".
+- Shared check-ins on Supabase: saved and read back by everyone (refresh every 20 s, last 48 h). Anonymous, no sign-in. Insert and read verified in the database; browser flow verified with the network mocked, not yet with a real submission.
+- Venue status gradient, per-court tiles, forecast (typical-day model + weather), alerts, profile.
 Not real yet:
-- Vision AI numbers come from 2 recorded demo frames, not a camera.
-- Roboflow check-in runs in demo mode until a publishable `rf_` key is set in `v2-config.js`; a live browser call is untested.
+- The two San Francisco venues show a **simulated camera reading**, labelled "Demo camera · not live", with a "Demo data" chip in the header. Turn off with `demoCameraVenues: []` in `src/config.js`.
+- Roboflow check-in runs in demo mode until a publishable `rf_` key is set in `src/config.js`; a live browser call is untested.
 - Only 2 venues (San Francisco) until the OSM import.
 - Anyone can insert check-ins (no anti-spam yet).
 - Weather and map tiles unverified from the build sandbox.
-Known bugs: court page scroll can cut off the first court tile under the sheet's top edge.
+- Removed in the rewrite: Premium paywall (not in the PRD), Vision/Community toggle (source is per court now), desktop top nav.
 
 ## 8. Open questions
 1. OSM import: all of California and Utah first? Dedupe, and drop entries with no name.
@@ -68,7 +71,7 @@ Known bugs: court page scroll can cut off the first court tile under the sheet's
 5. Success metric (e.g. status correct vs reality at N courts).
 
 ## 9. Next steps
-1. Import real California and Utah venues from OpenStreetMap.
-2. Label demo data on Vision AI; fix the court-page cut-off.
+1. Import real California and Utah venues from OpenStreetMap (needs `overpass-api.de` allowed).
+2. Test a real check-in end to end in two browsers.
 3. Add the Roboflow key and test a real video count.
 4. Basic anti-spam on check-ins.
