@@ -6,8 +6,9 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
 /* ---------- constants ---------- */
+const PB_ICON = '<svg class="ppi" viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(-32 17 20)"><rect x="14.6" y="24" width="4.8" height="13" rx="2.4" fill="#0849b4"/><rect x="6" y="2" width="22" height="25" rx="8.5" fill="#0a63f0"/><rect x="9" y="5" width="16" height="19" rx="6" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/></g><circle cx="30" cy="29" r="7.5" fill="#d7f23a" stroke="#a9c20f" stroke-width="1.3"/><circle cx="27.5" cy="26.5" r="1.2" fill="#8da30a"/><circle cx="32" cy="26.5" r="1.2" fill="#8da30a"/><circle cx="30" cy="30" r="1.2" fill="#8da30a"/><circle cx="26.8" cy="31" r="1.2" fill="#8da30a"/><circle cx="33" cy="31.5" r="1.2" fill="#8da30a"/></svg>';
 const SP = {
-  pickleball: { icon: '🏓', name: 'Pickleball', per: 4 }
+  pickleball: { icon: PB_ICON, name: 'Pickleball', per: 4 }
 };
 const ST = {
   available: { label: 'Open', color: 'var(--green)', tint: '#e0f5ea', ink: '#0d7a4b' },

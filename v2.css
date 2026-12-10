@@ -313,3 +313,7 @@ body{background:transparent;display:grid;place-items:center}
 .vtop small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 .vtop b{display:block;font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:2px}
 .lvls button svg{margin-bottom:-2px}
+
+.ppi{width:100%;height:100%;display:block}
+.av .ppi{width:30px;height:30px}
+.dsub .ppi{width:18px;height:18px;display:inline-block;vertical-align:-4px;margin-right:2px}
