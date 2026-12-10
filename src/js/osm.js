@@ -4,7 +4,8 @@
 'use strict';
 const A = window.App, { VENUES, store, state, toast } = A;
 const ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-const QUERY = '[out:json][timeout:90];(area["ISO3166-2"="US-CA"];area["ISO3166-2"="US-UT"];)->.a;nwr["sport"~"pickleball"](area.a);out center tags;';
+const q = iso => '[out:json][timeout:60];area["ISO3166-2"="' + iso + '"]->.a;nwr["sport"~"pickleball"](area.a);out center tags;';
+const STATES = ['US-UT', 'US-CA'];
 const TTL = 7 * 24 * 3600e3;
 
 function toVenue(e) {
@@ -26,23 +27,31 @@ function apply(list, quiet) {
   if (!quiet) toast(VENUES.length + ' pickleball courts loaded');
   return n;
 }
-async function fetchOsm() {
+async function fetchState(iso) {
   let last;
   for (const url of ENDPOINTS) {
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(QUERY) });
-      if (!r.ok) throw new Error('overpass ' + r.status);
-      return (await r.json()).elements.map(toVenue).filter(Boolean);
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(q(iso)) });
+      if (!r.ok) throw new Error('server answered ' + r.status);
+      const j = await r.json(); if (j.remark && !j.elements.length) throw new Error(j.remark.slice(0, 80));
+      return j.elements.map(toVenue).filter(Boolean);
     } catch (e) { last = e; }
   }
-  throw last;
+  throw new Error((last && last.message) || 'network blocked');
 }
-async function load() {
+A.osm = { status: 'loading', msg: 'Loading courts from OpenStreetMap…' };
+const setStatus = (status, msg) => { A.osm = { status, msg }; const h = A.$('#osmStatus'); if (h) { h.textContent = msg; h.className = 'hint osm ' + status; } };
+async function load(force) {
   const cache = store.get('osm', null);
-  if (cache && cache.list && cache.list.length) apply(cache.list, true);
-  if (cache && Date.now() - cache.ts < TTL) return;
-  try { const list = await fetchOsm(); store.set('osm', { ts: Date.now(), list }); apply(list, false); }
-  catch (e) { if (!cache) toast('Could not load more courts right now'); }
+  if (!force && cache && cache.list && cache.list.length) { apply(cache.list, true); setStatus('ok', VENUES.length + ' courts · from OpenStreetMap'); if (Date.now() - cache.ts < TTL) return; }
+  setStatus('loading', 'Loading courts from OpenStreetMap…');
+  const results = await Promise.allSettled(STATES.map(fetchState));
+  const list = results.filter(r => r.status === 'fulfilled').flatMap(r => r.value), failed = results.filter(r => r.status === 'rejected');
+  if (list.length) { store.set('osm', { ts: Date.now(), list }); apply(list, true); }
+  if (failed.length && !list.length) setStatus('error', 'Could not load courts: ' + failed[0].reason.message + '. Tap to retry.');
+  else if (failed.length) setStatus('error', VENUES.length + ' courts. One state failed to load: ' + failed[0].reason.message + '. Tap to retry.');
+  else setStatus('ok', VENUES.length + ' courts · from OpenStreetMap');
 }
+document.addEventListener('click', e => { if (e.target.closest('#osmStatus.error')) load(true); });
 A.loadOsm = load; A.toVenue = toVenue;
 })();

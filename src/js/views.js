@@ -42,7 +42,7 @@ function renderPanel() {
   const all = sorted(), list = all.slice(0, SHOW), favs = VENUES.filter(c => state.favs.includes(c.id));
   $('#panel').innerHTML = GRAB +
     '<div class="h1">Pickleball nearby</div>' +
-    '<div class="hint">Open now, busy, or full. Updated by player check-ins.</div>' +
+    '<div class="hint">Open now, busy, or full. Updated by player check-ins.</div><div id="osmStatus" class="hint osm ' + (A.osm ? A.osm.status : '') + '">' + (A.osm ? esc(A.osm.msg) : '') + '</div>' +
     '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search courts" placeholder="Search pickleball courts" value="' + esc(state.q) + '"></div>' +
     '<div class="seg full" role="group" aria-label="Status filter">' + ['all', 'available', 'busy', 'full'].map(s => '<button class="' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any' : ST[s].label) + '</button>').join('') + '</div>' +
     (favs.length ? '<div class="h2 big">Saved</div><div id="favs">' + favs.map(cardHTML).join('') + '</div>' : '') +

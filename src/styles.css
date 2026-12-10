@@ -298,3 +298,5 @@ html,body{max-width:100%;overflow-x:hidden}
 .chip.demo{background:#fff1d6;color:#a15c00}
 .has-demo .chip.demo{display:inline-block;align-self:center}
 .src.demo{color:#a15c00;background:#fff1d6}
+
+.osm{margin-top:-8px}.osm.error{color:#c5221a;font-weight:700;cursor:pointer}.osm.ok{color:var(--mute)}
