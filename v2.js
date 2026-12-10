@@ -60,9 +60,28 @@ function hourFactor(h) {
 }
 
 /* ---------- community reports ---------- */
-let reports = [];  // {court, level, ts, seed, user}
+let reports = [];  // {court, level, ts, seed, user, remote}
+const CFG = window.COURTS_CONFIG || {};
+const SHARED = !!(CFG.supabaseUrl && CFG.supabaseKey);
+const sbH = () => ({ apikey: CFG.supabaseKey, Authorization: 'Bearer ' + CFG.supabaseKey, 'Content-Type': 'application/json' });
+const myId = (() => { let i = store.get('uid', ''); if (!i) { i = Math.random().toString(36).slice(2, 8); store.set('uid', i); } return i; })();
+let sharedOk = null;
+function pullShared() {
+  if (!SHARED) return Promise.resolve();
+  const since = new Date(Date.now() - 48 * 3600e3).toISOString();
+  return fetch(CFG.supabaseUrl + '/rest/v1/checkins?select=id,court_id,level,via,created_at,comment&created_at=gte.' + since + '&order=created_at.desc&limit=1000', { headers: sbH() })
+    .then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(rows => { reports = reports.filter(r => !r.remote && !r.local); rows.forEach(k => reports.push({ court: +k.court_id, level: k.level, ts: new Date(k.created_at).getTime(), user: 'Player', via: k.via, remote: true })); sharedOk = true; refreshAll(); if (state.sel) updateDetail && updateDetail(); })
+    .catch(() => { sharedOk = false; });
+}
+function pushShared(k) {
+  if (!SHARED) return;
+  fetch(CFG.supabaseUrl + '/rest/v1/checkins', { method: 'POST', headers: Object.assign(sbH(), { Prefer: 'return=minimal' }), body: JSON.stringify({ court_id: String(k.court), level: k.level, via: k.via, minutes: k.dur >= 5 ? Math.min(480, k.dur) : null, comment: (k.comment || '').slice(0, 140) || null }) })
+    .then(r => { if (r.ok) pullShared(); }).catch(() => {});
+}
 function seedReports() {
   reports = reports.filter(r => !r.seed);
+  if (SHARED) return;
   const now = Date.now();
   COURTS.forEach(c => {
     const r = rng(c.id * 97 + Math.round(nowHour() * 4));
@@ -425,7 +444,7 @@ function openCheckIn(preId) {
   $('#ciSubmit').onclick = () => {
     const id = court().id, ts = Date.now(), via = mode === 'video' ? 'video' : 'manual';
     state.checkins.unshift({ court: id, level: lv, ts, comment: $('#ciCom').value, dur: +$('#ciDur').value || 0, via });
-    reports.push({ court: id, level: lv, ts, user: 'You', via });
+    reports.push({ court: id, level: lv, ts, user: 'You', via, local: true }); pushShared({ court: id, level: lv, via, dur: +$('#ciDur').value || 0, comment: $('#ciCom').value });
     const pts = 10 + (verified ? 5 : 0) + (via === 'video' ? 10 : 0); state.user.points += pts; save(); closeModal();
     toast('+' + pts + ' pts · ' + byId(id).name + ' updated'); refreshAll(); if (state.sel) renderDetail(); if (state.view === 'profile') renderProfile();
   };
@@ -574,7 +593,7 @@ window.addEventListener('resize', () => { applySheet(false); if (map) map.invali
 
 /* ---------- boot ---------- */
 function boot() {
-  seedReports(); simInit(); initMap(); go('explore');
+  seedReports(); simInit(); initMap(); go('explore'); pullShared(); setInterval(pullShared, 20000);
   setInterval(() => { COURTS.filter(c => c.cam).forEach(c => simStep(c)); refreshAll(); }, 4000);
   setInterval(seedReports, 5 * 60000);
   Object.keys(sim).forEach(id => lastStatus[id] = statusOf(reading(byId(id)).occ));
