@@ -334,7 +334,7 @@ function updateDetail() {
   set('#dPlayers', r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap);
   set('#dWait', waitEst(r) ? '~' + waitEst(r) + ' min' : 'None');
 }
-const isMobile = () => window.matchMedia('(max-width:900px)').matches;
+const isMobile = () => true; /* the app is the phone layout everywhere; on the web it sits in a device frame */
 function openCourt(id) {
   state.sel = +id; state.tab = 'report'; cams.length = 0;
   if (isMobile() && sheet.d === 'peek') sheet.d = 'half';
