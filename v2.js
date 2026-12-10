@@ -44,7 +44,7 @@ const state = {
   favs: store.get('favs', []), alerts: store.get('alerts', []), premium: store.get('premium', false),
   checkins: store.get('checkins', []), user: store.get('user', { name: 'Guest player', points: 0 }),
   rf: store.get('rf', { key: '', model: MODELS[0].id }),
-  demoHour: null, labOv: {}, pos: null, anon: false
+  demoHour: null, pos: null
 };
 const save = () => { store.set('track', state.track); store.set('favs', state.favs); store.set('alerts', state.alerts); store.set('premium', state.premium); store.set('checkins', state.checkins); store.set('user', state.user); store.set('rf', state.rf); };
 const byId = id => COURTS.find(c => c.id === +id);
@@ -103,23 +103,12 @@ function simStep(c, snap) {
   while (s.players.length > n) s.players.splice(Math.floor(Math.random() * s.players.length), 1);
   s.count = n; s.ts = Date.now();
 }
-function simMove(dt) {
-  Object.values(sim).forEach(s => s.players.forEach(p => {
-    p.vx += (Math.random() - .5) * .02; p.vy += (Math.random() - .5) * .02;
-    p.vx = Math.max(-.07, Math.min(.07, p.vx)); p.vy = Math.max(-.07, Math.min(.07, p.vy));
-    p.x += p.vx * dt; p.y += p.vy * dt;
-    if (p.x < .04 || p.x > .96) { p.vx *= -1; p.x = Math.max(.04, Math.min(.96, p.x)); }
-    if (p.y < .06 || p.y > .94) { p.vy *= -1; p.y = Math.max(.06, Math.min(.94, p.y)); }
-  }));
-}
 
 /* ---------- unified reading ---------- */
 function statusOf(occ) { return occ == null ? 'unknown' : occ < .4 ? 'available' : occ < .85 ? 'busy' : 'full'; }
 function reading(c) {
   const k = cap(c);
   if (state.track === 'vision') {
-    const ov = state.labOv[c.id];
-    if (ov) return { src: 'lab', count: ov.count, occ: Math.min(1, ov.count / k), ts: ov.ts, cap: k };
     if (c.cam && sim[c.id]) { const s = sim[c.id]; return { src: 'camera', count: s.count, occ: Math.min(1, s.count / k), ts: s.ts, cap: k }; }
   }
   const m = commOcc(c);
@@ -129,7 +118,6 @@ function reading(c) {
 const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
 function srcBadge(r) {
   if (r.src === 'camera') return '<span class="src vis">📷 Camera · live</span>';
-  if (r.src === 'lab') return '<span class="src vis">🧪 Roboflow lab · ' + ago(r.ts) + '</span>';
   if (r.src === 'community') return '<span class="src">👥 ' + r.n + ' report' + (r.n > 1 ? 's' : '') + ' · ' + ago(r.ts) + '</span>';
   return '<span class="src">No reports yet</span>';
 }
@@ -324,13 +312,11 @@ function heroInner(r, st) {
 }
 function renderDetail() {
   const c = byId(state.sel), r = reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id), alerted = state.alerts.includes(c.id);
-  const hasCam = state.track === 'vision' && (c.cam || state.labOv[c.id]);
   const recent = reports.filter(x => x.court === c.id).sort((a, b) => b.ts - a.ts).slice(0, 8);
   const tab = state.tab || 'report', ch = chartHTML(c);
   let body = '';
   if (tab === 'report') {
-    body = (hasCam ? '<div class="cam" style="margin-bottom:8px"><canvas id="camMain"></canvas><span class="tag"><i></i>LIVE · ROBOFLOW</span><span class="hud" id="camHud"></span></div><div class="muted" style="margin:0 4px 12px">' + (state.labOv[c.id] ? 'Lab frame. ' : 'Simulated feed. ') + 'Only the player count leaves the camera. No video is stored.</div>' : '') +
-      '<div id="boardBox">' + boardHTML(c, r, st) + '</div>' +
+    body = '<div id="boardBox">' + boardHTML(c, r, st) + '</div>' +
       '<div class="tiles"><div class="tile"><small>Players</small><b id="dPlayers">' + (r.count != null ? r.count + '/' + r.cap : '≈' + (r.occ != null ? Math.round(r.occ * r.cap) : '–') + '/' + r.cap) + '</b></div><div class="tile"><small>Wait</small><b id="dWait">' + (waitEst(r) ? '~' + waitEst(r) + ' min' : 'None') + '</b></div><div class="tile"><small>Courts</small><b>' + c.courts + '</b></div><div class="tile"><small>Hours</small><b class="sm">' + esc(c.hours.replace(' - ', '–')) + '</b></div></div>' +
       '<div class="blk"><div class="h2">Busy hours · typical day</div><b>Quietest: ' + ch.best + '</b><div class="lock">' + ch.html + (state.premium ? '' : '<div class="veil"><div><b>Premium analytics</b><div class="muted" style="margin:4px 0 10px">Hourly traffic and trends</div><button class="btn primary sm" id="premBtn">Unlock · $3.99/mo</button></div></div>') + '</div></div>' +
       '<div class="blk"><div class="h2">Amenities</div>' + c.amenities.map(a => '<span class="src" style="display:inline-block;margin:0 6px 6px 0">' + esc(a) + '</span>').join('') + '</div>';
@@ -345,7 +331,6 @@ function renderDetail() {
     '<a class="rbtn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + c.lat + ',' + c.lng + '"><span>↗</span>Directions</a></div>' +
     '<div class="hero" id="hero">' + heroInner(r, st) + '</div>' +
     '<div class="seg full tabs" role="tablist">' + [['report', 'Report'], ['forecast', 'Forecast'], ['checkins', 'Check-ins']].map(t => '<button role="tab" data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body;
-  if (hasCam && tab === 'report') registerCam($('#camMain'), c.id, true);
 }
 function updateDetail() {
   const c = byId(state.sel); if (!c) return;
@@ -356,61 +341,15 @@ function updateDetail() {
 }
 const isMobile = () => true; /* the app is the phone layout everywhere; on the web it sits in a device frame */
 function openCourt(id) {
-  state.sel = +id; state.tab = 'report'; cams.length = 0;
+  state.sel = +id; state.tab = 'report'; 
   if (isMobile() && sheet.d === 'peek') sheet.d = 'half';
   go('explore', true); updatePins();
   if (isMobile()) setSheet(sheet.d === 'full' ? 'half' : sheet.d);
   focusCourt(byId(id));
   $('#panel').scrollTop = 0;
 }
-function closeCourt() { state.sel = null; cams.length = 0; renderPanel(); updatePins(); }
+function closeCourt() { state.sel = null; renderPanel(); updatePins(); }
 function pinClick(id) { openCourt(id); }
-
-/* ---------- camera canvases (simulated feeds) ---------- */
-const cams = [];  // {canvas, id, big}
-function registerCam(canvas, id, big) { if (canvas) cams.push({ canvas, id, big }); }
-function courtLines(ctx, w, h, c) {
-  ctx.fillStyle = '#3c6fa8'; ctx.fillRect(0, 0, w, h); ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.lineWidth = Math.max(1, w / 320);
-  const k = Math.min(c.courts, 6), cols = k > 3 ? 2 : 1, rows = Math.ceil(k / cols), tw = w / cols, th = h / rows;
-  for (let i = 0; i < k; i++) {
-    const x = (i % cols) * tw + tw * .04, y = Math.floor(i / cols) * th + th * .08, ww = tw * .92, hh = th * .84;
-    ctx.fillStyle = '#2f9a8a'; ctx.fillRect(x, y, ww, hh);
-    ctx.strokeRect(x, y, ww, hh);
-    ctx.beginPath(); ctx.moveTo(x + ww / 2, y - 2); ctx.lineTo(x + ww / 2, y + hh + 2); ctx.stroke();            /* net */
-    ctx.beginPath(); ctx.moveTo(x + ww * .341, y); ctx.lineTo(x + ww * .341, y + hh); ctx.moveTo(x + ww * .659, y); ctx.lineTo(x + ww * .659, y + hh); ctx.stroke(); /* kitchen lines */
-    ctx.beginPath(); ctx.moveTo(x, y + hh / 2); ctx.lineTo(x + ww * .341, y + hh / 2); ctx.moveTo(x + ww * .659, y + hh / 2); ctx.lineTo(x + ww, y + hh / 2); ctx.stroke(); /* centre service lines */
-  }
-}
-function drawCam(cm) {
-  const cv = cm.canvas; if (!cv.isConnected) return false;
-  const c = byId(cm.id), W = cv.clientWidth || 300, H = cv.clientHeight || 190;
-  if (cv.width !== W * 2) { cv.width = W * 2; cv.height = H * 2; }
-  const ctx = cv.getContext('2d'), w = cv.width, h = cv.height;
-  courtLines(ctx, w, h, c);
-  let players = [];
-  if (state.labOv[c.id]) { const n = state.labOv[c.id].count; const r = rng(c.id); players = Array.from({ length: n }, () => ({ x: .1 + r() * .8, y: .12 + r() * .76, conf: .7 + r() * .27, hue: r() * 360 })); }
-  else if (sim[c.id]) players = sim[c.id].players;
-  const bw = Math.max(16, w * (cm.big ? .045 : .06)), bh = bw * 1.6;
-  ctx.font = Math.max(9, w / (cm.big ? 70 : 36)) + 'px Inter,sans-serif'; ctx.textBaseline = 'bottom';
-  players.forEach(p => {
-    const x = p.x * w, y = p.y * h;
-    ctx.fillStyle = 'hsl(' + p.hue + ',70%,55%)'; ctx.beginPath(); ctx.arc(x, y, bw * .28, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2; ctx.strokeRect(x - bw / 2, y - bh / 2, bw, bh);
-    if (cm.big || w > 500) { const t = 'Player ' + p.conf.toFixed(2); const tw = ctx.measureText(t).width + 6; ctx.fillStyle = '#7c3aed'; ctx.fillRect(x - bw / 2, y - bh / 2 - 14, tw, 14); ctx.fillStyle = '#fff'; ctx.fillText(t, x - bw / 2 + 3, y - bh / 2 - 1); }
-  });
-  const r = reading(c), st = statusOf(r.occ);
-  if (cm.big) { const hud = $('#camHud'); if (hud) hud.textContent = (r.count != null ? r.count : '–') + ' players · ' + Math.round((r.occ || 0) * 100) + '% · ' + ST[st].label; }
-  else { const e = cv.parentElement.querySelector('.hud'); if (e) e.innerHTML = (r.count != null ? r.count : '–') + ' / ' + r.cap + ' · ' + ST[st].label; }
-  return true;
-}
-let lastT = performance.now();
-function frame(t) {
-  const dt = Math.min(.1, (t - lastT) / 1000); lastT = t;
-  simMove(dt * 4);
-  for (let i = cams.length - 1; i >= 0; i--) if (!drawCam(cams[i])) cams.splice(i, 1);
-  labFrame();
-  requestAnimationFrame(frame);
-}
 
 /* ---------- check-in: manual level, or Roboflow counts a 360° video ---------- */
 const levelFromOcc = occ => Math.max(1, Math.min(5, 1 + Math.floor(occ * 4.99)));
@@ -535,10 +474,7 @@ function openPrivacy() {
   $('#privOk').onclick = closeModal;
 }
 
-/* =====================================================================
-   VISION LAB  (Roboflow)
-   ===================================================================== */
-const lab = { mode: 'sample', fi: 0, el: null, w: 640, h: 360, preds: [], conf: .5, courts: 1, per: 10, assign: '1', raw: null, tainted: false, srcUrl: null, auto: false, last: 0, live: false, busy: false, stream: null };
+/* ---------- Roboflow helpers (used by the check-in video option) ---------- */
 function modelMeta(id) { return MODELS.find(m => m.id === id) || { id, name: id, count: ['player', 'people', 'person', 'tennis-player'] }; }
 function countOf(preds, modelId, conf) { const cls = modelMeta(modelId).count; return preds.filter(p => p.confidence >= conf && cls.includes(String(p.class).toLowerCase())).length; }
 async function rfInfer(src, model) {
@@ -550,121 +486,15 @@ async function rfInfer(src, model) {
   if (!res.ok) throw new Error(res.status === 403 ? 'Roboflow rejected the key (403).' : res.status === 404 ? 'Model not found (404). Check the model id.' : 'Roboflow error ' + res.status);
   return res.json();
 }
-function loadSample(i) {
-  lab.mode = 'sample'; lab.fi = i; stopStream();
-  const f = FRAMES[i]; lab.w = f.w; lab.h = f.h; lab.srcUrl = f.url; lab.courts = f.courts; lab.per = SP[f.sport].per; lab.raw = null;
-  state.rf.model = f.model; lab.preds = f.preds.slice(); lab.live = false; lab.tainted = false;
-  const img = new Image(); img.crossOrigin = 'anonymous';
-  img.onload = () => { lab.el = img; renderLabStats(); };
-  img.onerror = () => { const i2 = new Image(); i2.onload = () => { lab.el = i2; lab.tainted = true; renderLabStats(); }; i2.onerror = () => { lab.el = null; renderLabStats(); }; i2.src = f.url; };
-  img.src = f.url;
-  renderLabStats();
-}
-function stopStream() { if (lab.stream) { lab.stream.getTracks().forEach(t => t.stop()); lab.stream = null; } lab.auto = false; if (lab.el && lab.el.tagName === 'VIDEO') { lab.el.pause(); } }
-function useFile(file, kind) {
-  stopStream(); lab.preds = []; lab.raw = null; lab.tainted = false; lab.srcUrl = null; lab.live = true;
-  const url = URL.createObjectURL(file);
-  if (kind === 'image') { const img = new Image(); img.onload = () => { lab.el = img; lab.w = img.naturalWidth; lab.h = img.naturalHeight; renderLabStats(); labRun(); }; img.src = url; lab.mode = 'upload'; }
-  else { const v = document.createElement('video'); v.src = url; v.muted = true; v.loop = true; v.playsInline = true; v.onloadedmetadata = () => { lab.w = v.videoWidth; lab.h = v.videoHeight; lab.el = v; v.play(); lab.auto = true; renderLabStats(); }; lab.mode = 'video'; }
-}
-async function useWebcam() {
-  try { stopStream(); const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); lab.stream = s; const v = document.createElement('video'); v.srcObject = s; v.muted = true; v.playsInline = true; await v.play(); lab.el = v; lab.w = v.videoWidth; lab.h = v.videoHeight; lab.mode = 'webcam'; lab.live = true; lab.preds = []; lab.auto = true; renderLabStats(); }
-  catch (e) { toast('Camera not available: ' + e.message); }
-}
-async function labRun() {
-  if (lab.busy) return;
-  if (lab.mode === 'sample' && !rfKey()) { lab.preds = FRAMES[lab.fi].preds.slice(); lab.raw = { recorded: true, model: FRAMES[lab.fi].model, image: { width: lab.w, height: lab.h }, predictions: FRAMES[lab.fi].preds }; lab.live = false; renderLabStats(); toast('Showing recorded Roboflow output. Add a key to run live.'); return; }
-  if (!rfKey()) { toast('Add your Roboflow key above to run live inference.'); return; }
-  if (!lab.el) { toast('Pick a frame first.'); return; }
-  lab.busy = true; const btn = $('#labRun'); if (btn) btn.textContent = 'Running…';
-  try {
-    let src;
-    if (lab.mode === 'sample' && lab.tainted) src = { url: lab.srcUrl };
-    else { const cv = document.createElement('canvas'); const sc = Math.min(1, 960 / lab.w); cv.width = lab.w * sc; cv.height = lab.h * sc; cv.getContext('2d').drawImage(lab.el, 0, 0, cv.width, cv.height); src = { b64: cv.toDataURL('image/jpeg', .8).split(',')[1], sc }; }
-    const d = await rfInfer(src), k = src.sc ? 1 / src.sc : 1;
-    lab.preds = d.predictions.map(p => ({ ...p, x: p.x * k, y: p.y * k, width: p.width * k, height: p.height * k }));
-    lab.raw = d; lab.live = true;
-  } catch (e) { toast(e.message); }
-  lab.busy = false; if ($('#labRun')) $('#labRun').textContent = 'Run Roboflow'; renderLabStats();
-}
-function labCounts() { const n = countOf(lab.preds, state.rf.model, lab.conf), k = lab.courts * lab.per, occ = Math.min(1, n / k); return { n, k, occ, st: statusOf(occ), wait: waitEst({ occ, count: n, cap: k }) }; }
-function renderLabStats() {
-  const s = labCounts(), set = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
-  set('#plFrame', lab.mode === 'sample' ? 'Sample photo' : lab.mode === 'webcam' ? 'Webcam' : lab.mode === 'video' ? 'Video' : 'Image'); set('#plFrameS', lab.w + '×' + lab.h);
-  set('#plModel', esc(modelMeta(state.rf.model).name)); set('#plModelS', lab.live ? 'live inference' : 'recorded output');
-  set('#plCount', s.n + ' player' + (s.n === 1 ? '' : 's')); set('#plCountS', 'conf ≥ ' + lab.conf.toFixed(2));
-  set('#plOcc', Math.round(s.occ * 100) + '% of ' + s.k); set('#plOccS', s.wait ? '~' + s.wait + ' min wait' : 'no wait');
-  set('#plStat', pill(s.st)); set('#labBig', '<b style="font-size:38px;letter-spacing:-.03em">' + s.n + '</b> players · ' + pill(s.st));
-  set('#confV', lab.conf.toFixed(2)); const j = $('#labJson'); if (j) j.textContent = JSON.stringify(lab.raw ? { ...lab.raw, predictions: lab.raw.predictions.slice(0, 6).concat(lab.raw.predictions.length > 6 ? ['… +' + (lab.raw.predictions.length - 6) + ' more'] : []) } : { note: 'Run Roboflow to see the raw response' }, null, 1);
-}
-const BOXCOL = { player: '#a78bfa', people: '#a78bfa', person: '#a78bfa', 'tennis-player': '#a78bfa', ref: '#94a3b8', hoop: '#fb923c', court: '#38bdf8' };
-function labFrame() {
-  const cv = $('#labCanvas'); if (!cv) return;
-  const W = cv.clientWidth || 640, H = Math.round(W * lab.h / lab.w); if (cv.width !== W * 2 || cv.height !== H * 2) { cv.width = W * 2; cv.height = H * 2; cv.style.height = H + 'px'; }
-  const ctx = cv.getContext('2d'), sc = cv.width / lab.w; ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const ready = lab.el && (lab.el.tagName !== 'VIDEO' || lab.el.readyState >= 2) && (lab.el.complete !== false);
-  if (ready) { try { ctx.drawImage(lab.el, 0, 0, cv.width, cv.height); } catch (e) {} } else { ctx.fillStyle = '#94a3b8'; ctx.font = '26px Inter'; ctx.fillText(lab.mode === 'sample' ? 'Loading frame…' : 'Pick a source', 30, 50); }
-  const counted = modelMeta(state.rf.model).count;
-  lab.preds.filter(p => p.confidence >= lab.conf || !counted.includes(String(p.class).toLowerCase())).forEach(p => {
-    const cl = String(p.class).toLowerCase(), isP = counted.includes(cl), x = (p.x - p.width / 2) * sc, y = (p.y - p.height / 2) * sc, w = p.width * sc, h = p.height * sc;
-    if (isP && state.anon && ready) { ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); if ('filter' in ctx) { ctx.filter = 'blur(14px)'; try { ctx.drawImage(lab.el, 0, 0, cv.width, cv.height); } catch (e) {} } else { ctx.fillStyle = 'rgba(30,30,50,.9)'; ctx.fillRect(x, y, w, h); } ctx.restore(); }
-    ctx.strokeStyle = BOXCOL[cl] || '#fff'; ctx.lineWidth = isP ? 3 : 2; if (!isP) ctx.setLineDash([10, 8]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
-    if (isP || cl === 'ref') { const t = p.class + ' ' + p.confidence.toFixed(2); ctx.font = '600 ' + Math.max(18, cv.width / 48) + 'px Inter'; const tw = ctx.measureText(t).width + 10, th = Math.max(22, cv.width / 40); ctx.fillStyle = BOXCOL[cl] || '#fff'; ctx.fillRect(x, y - th, tw, th); ctx.fillStyle = '#0b1220'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 5, y - th / 2); ctx.textBaseline = 'alphabetic'; }
-  });
-  if (lab.auto && !lab.busy && rfKey() && performance.now() - lab.last > 2500) { lab.last = performance.now(); labRun(); }
-  if (lab.auto && !rfKey() && lab.el && lab.el.tagName === 'VIDEO') { /* video plays; add key to analyse */ }
-  if (performance.now() % 500 < 40) renderLabStats();
-}
-function renderLab() {
-  const v = $('#v-lab');
-  v.innerHTML = '<div class="page"><h1>Cams &amp; Vision Lab</h1><p class="lead">This is how COURTS will read a real camera over a court. A frame goes to a Roboflow model, players are detected, counted against court capacity, and the result drives the map. Everything below runs on real Roboflow output; the camera wall further down is simulated until a camera is connected.</p>' +
-    '<div class="pipe"><div class="st"><small>1 · Camera</small><b id="plFrame"></b><span class="muted" id="plFrameS"></span></div><div class="st"><small>2 · Roboflow model</small><b id="plModel"></b><span class="muted" id="plModelS"></span></div><div class="st"><small>3 · Players</small><b id="plCount"></b><span class="muted" id="plCountS"></span></div><div class="st"><small>4 · Occupancy</small><b id="plOcc"></b><span class="muted" id="plOccS"></span></div><div class="st"><small>5 · Map status</small><b id="plStat"></b><span class="muted">pushed to app</span></div></div>' +
-    '<div class="grid2"><div><div class="card"><div class="row" style="margin-bottom:10px"><div id="labBig"></div></div><canvas id="labCanvas" class="labcanvas"></canvas>' +
-    '<div class="h2">Source</div><div class="chips" id="srcChips"><button class="chip" data-src="sample">Sample photos</button><button class="chip" data-src="upload">Upload image</button><button class="chip" data-src="video">Upload video</button><button class="chip" data-src="webcam">Webcam</button></div>' +
-    '<div class="thumbs" id="thumbs">' + FRAMES.map((f, i) => '<img src="' + f.url + '" data-fi="' + i + '" alt="' + esc(f.label) + '" title="' + esc(f.label) + '" class="' + (i === lab.fi && lab.mode === 'sample' ? 'on' : '') + '">').join('') + '</div>' +
-    '<input type="file" id="fImg" accept="image/*" class="hidden"><input type="file" id="fVid" accept="video/*" class="hidden">' +
-    '<div class="row" style="margin-top:10px"><button class="btn primary" id="labRun">Run Roboflow</button><label class="row" style="gap:6px;font-size:13px;font-weight:600"><span class="sw ' + (state.anon ? 'on' : '') + '" id="anonSw" role="switch"></span>Anonymise players</label></div>' +
-    '<details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Raw Roboflow response</summary><pre class="json" id="labJson"></pre></details></div></div>' +
-    '<div><div class="card"><div class="h2" style="margin-top:0">Connect Roboflow</div>' +
-    '<div class="field">Model<select id="rfModel">' + MODELS.map(m => '<option value="' + m.id + '" ' + (m.id === state.rf.model ? 'selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>' +
-    '<div class="field">Model id (custom)<input id="rfModelId" value="' + esc(state.rf.model) + '"></div>' +
-    '<div class="field">Roboflow API / publishable key<input id="rfKey" type="password" placeholder="Paste key to run live" value="' + esc(state.rf.key) + '"></div>' +
-    '<div class="note vio">No key? Sample photos still show real Roboflow output we recorded. With a key, “Run Roboflow” calls the model live, including on your own photos, videos and webcam.</div>' +
-    '<div class="field">Confidence ≥ <span id="confV"></span><input id="conf" type="range" min="0.2" max="0.95" step="0.01" value="' + lab.conf + '"></div>' +
-    '<div class="row"><div class="field" style="flex:1">Courts in view<input id="labCourts" type="number" min="1" value="' + lab.courts + '"></div><div class="field" style="flex:1">Players per court<input id="labPer" type="number" min="1" value="' + lab.per + '"></div></div></div>' +
-    '<div class="card"><div class="h2" style="margin-top:0">Publish to the map</div><div class="field">Court this camera watches<select id="labAssign">' + COURTS.map(c => '<option value="' + c.id + '" ' + (+lab.assign === c.id ? 'selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div><button class="btn dark block" id="labPub">Send reading to map</button><div class="muted" style="margin-top:6px">In production this happens automatically every few seconds per camera.</div></div></div></div>' +
-    '<div class="h2">Camera wall · simulated until real cameras are connected</div><div class="row" style="margin-bottom:8px"><span class="muted">Demo clock</span><input type="range" id="demoClock" min="6" max="22" step="0.5" value="' + Math.round(nowHour() * 2) / 2 + '" style="flex:1;max-width:320px"><b id="demoClockV"></b><button class="btn sm" id="demoLive">Live time</button></div>' +
-    '<div class="wall" id="wall">' + COURTS.filter(c => c.cam).map(c => '<div class="cam" data-open="' + c.id + '"><canvas></canvas><span class="tag"><i></i>LIVE</span><span class="nm">' + esc(c.name) + '</span><span class="hud"></span></div>').join('') + '</div></div>';
-  cams.length = 0; $$('#wall .cam').forEach((d, i) => registerCam($('canvas', d), COURTS.filter(c => c.cam)[i].id, false));
-  const dc = () => { const h = nowHour(); $('#demoClockV').textContent = (Math.floor(h) % 12 || 12) + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); }; dc();
-  $('#demoClock').oninput = e => { state.demoHour = +e.target.value; dc(); seedReports(); COURTS.filter(c => c.cam).forEach(c => simStep(c, true)); refreshAll(); };
-  $('#demoLive').onclick = () => { state.demoHour = null; $('#demoClock').value = nowHour(); dc(); seedReports(); COURTS.filter(c => c.cam).forEach(c => simStep(c, true)); refreshAll(); };
-  $('#thumbs').onclick = e => { const i = e.target.dataset.fi; if (i == null) return; loadSample(+i); $$('#thumbs img').forEach(im => im.classList.toggle('on', im.dataset.fi === i)); $('#rfModel').value = state.rf.model; $('#rfModelId').value = state.rf.model; $('#labCourts').value = lab.courts; $('#labPer').value = lab.per; };
-  $('#srcChips').onclick = e => { const s = e.target.dataset.src; if (!s) return; if (s === 'sample') loadSample(lab.fi); if (s === 'upload') $('#fImg').click(); if (s === 'video') $('#fVid').click(); if (s === 'webcam') useWebcam(); };
-  $('#fImg').onchange = e => e.target.files[0] && useFile(e.target.files[0], 'image');
-  $('#fVid').onchange = e => e.target.files[0] && useFile(e.target.files[0], 'video');
-  $('#labRun').onclick = labRun;
-  $('#anonSw').onclick = e => { state.anon = !state.anon; e.currentTarget.classList.toggle('on', state.anon); };
-  $('#rfModel').onchange = e => { state.rf.model = e.target.value; $('#rfModelId').value = state.rf.model; save(); renderLabStats(); };
-  $('#rfModelId').onchange = e => { state.rf.model = e.target.value.trim(); save(); renderLabStats(); };
-  $('#rfKey').onchange = e => { state.rf.key = e.target.value.trim(); save(); toast(state.rf.key ? 'Key saved in this browser' : 'Key cleared'); };
-  $('#conf').oninput = e => { lab.conf = +e.target.value; renderLabStats(); };
-  $('#labCourts').oninput = e => { lab.courts = Math.max(1, +e.target.value || 1); renderLabStats(); };
-  $('#labPer').oninput = e => { lab.per = Math.max(1, +e.target.value || 1); renderLabStats(); };
-  $('#labAssign').onchange = e => { lab.assign = e.target.value; };
-  $('#labPub').onclick = () => { const id = +$('#labAssign').value, s = labCounts(), c = byId(id); state.labOv[id] = { count: Math.round(s.n * (cap(c) / s.k)), ts: Date.now() }; toast(c.name + ' now reads ' + state.labOv[id].count + '/' + cap(c) + ' from camera'); refreshAll(); };
-  if (!lab.el) loadSample(lab.fi); else renderLabStats();
-}
 
 /* ---------- navigation / refresh ---------- */
 const ICONS = {
   explore: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
-  lab: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
   alerts: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   profile: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
 };
 const svgIc = k => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[k] + '</svg>';
-function navItems() { return [['explore', 'Courts'], ...(state.track === 'vision' ? [['lab', 'Cams']] : []), ['alerts', 'Alerts'], ['profile', 'You']]; }
+function navItems() { return [['explore', 'Courts'], ['alerts', 'Alerts'], ['profile', 'You']]; }
 function renderNav() {
   const items = navItems();
   $('#navtop').innerHTML = items.map(i => '<button data-view="' + i[0] + '" class="' + (state.view === i[0] ? 'on' : '') + '">' + i[1] + '</button>').join('');
@@ -676,18 +506,16 @@ function renderNav() {
   const lg = $('#legend'); if (lg && !lg.querySelector('.lgn')) lg.insertAdjacentHTML('beforeend', '<span class="lgn muted"></span>'); if (lg) lg.querySelector('.lgn').textContent = state.track === 'vision' ? 'Pin = players seen' : 'Pin = crowd level 1–5';
 }
 function go(view, keepSel) {
-  if (view === 'lab' && state.track !== 'vision') view = 'explore';
   state.view = view; if (view !== 'explore' && !keepSel) { /* keep selection */ }
   $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'v-' + view));
-  cams.length = 0;
+  
   if (view === 'explore') { renderPanel(); applySheet(false); setTimeout(() => map && map.invalidateSize(), 50); }
-  if (view === 'lab') renderLab();
   if (view === 'alerts') renderAlerts();
   if (view === 'profile') renderProfile();
   renderNav();
 }
 function setTrack(t) {
-  state.track = t; save(); if (t !== 'vision' && state.view === 'lab') state.view = 'explore';
+  state.track = t; save();
   const u = new URL(location.href); u.searchParams.set('track', t); history.replaceState(null, '', u);
   go(state.view); updatePins(); toast(t === 'vision' ? 'Vision track: camera + Roboflow' : 'Community track: player check-ins');
 }
@@ -702,7 +530,7 @@ document.addEventListener('click', e => {
   if ((el = t.closest('#fabCi'))) { openCheckIn(); return; }
   if ((el = t.closest('#trackSeg button'))) { setTrack(el.dataset.track); return; }
   if ((el = t.closest('[data-view]'))) { go(el.dataset.view); return; }
-  if ((el = t.closest('[data-tab]'))) { state.tab = el.dataset.tab; cams.length = 0; renderDetail(); $('#panel').scrollTop = 0; return; }
+  if ((el = t.closest('[data-tab]'))) { state.tab = el.dataset.tab; renderDetail(); $('#panel').scrollTop = 0; return; }
   if ((el = t.closest('[data-status]'))) { state.status = el.dataset.status; renderPanel(); updatePins(); return; }
   if ((el = t.closest('[data-alert]'))) { const id = +el.dataset.alert; state.alerts = state.alerts.includes(id) ? state.alerts.filter(x => x !== id) : [...state.alerts, id]; save(); renderAlerts(); return; }
   switch ((t.closest('[id]') || {}).id) {
@@ -752,9 +580,8 @@ function boot() {
   seedReports(); simInit(); initMap(); go('explore');
   setInterval(() => { COURTS.filter(c => c.cam).forEach(c => simStep(c)); refreshAll(); }, 4000);
   setInterval(seedReports, 5 * 60000);
-  requestAnimationFrame(frame);
   Object.keys(sim).forEach(id => lastStatus[id] = statusOf(reading(byId(id)).occ));
 }
 boot();
-window.COURTS_APP = { state, reading, lab };
+window.COURTS_APP = { state, reading };
 })();
