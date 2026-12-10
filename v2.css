@@ -304,3 +304,8 @@ body{background:transparent;display:grid;place-items:center}
 .ctile span{font-size:12px;font-weight:700}
 .ctile.op{background:#e0f5ea;color:#0d7a4b}
 .ctile.bz{background:#ffe5e3;color:#c5221a}
+
+/* no sideways scroll, ever */
+html,body{max-width:100%;overflow-x:hidden}
+.app,main,.view,.panel,.sheet{max-width:100%;overflow-x:hidden}
+.view,.panel,.sheet{overflow-y:auto}
