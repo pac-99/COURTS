@@ -1,4 +1,4 @@
-/* COURTS views: list, court page, forecast, alerts, profile, navigation. */
+/* COURTS views: list, court page, forecast, profile, navigation. */
 (function () {
 'use strict';
 const A = window.App, { $, $$, esc, state, ST, LEVELS, VENUES, byId, statusOf, pill, paddleSVG, PB_ICON, typicalOcc, hourFactor, nowHour, fmtH, ago, dist, toast, modal, closeModal, save } = A;
@@ -102,7 +102,7 @@ function forecastHTML(c) {
 }
 
 function renderDetail() {
-  const c = byId(state.sel), r = A.reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id), alerted = state.alerts.includes(c.id), tab = state.tab || 'report';
+  const c = byId(state.sel), r = A.reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id), tab = state.tab || 'report';
   let body;
   if (tab === 'report') {
     const ch = chartHTML(c);
@@ -119,7 +119,6 @@ function renderDetail() {
     '<div class="dtitle">' + esc(c.name) + '</div><div class="dsub">' + PB_ICON + ' Pickleball · ' + esc(c.address) + '</div>' +
     '<div class="actions"><button class="btn primary" id="ciBtn">Check in</button>' +
     '<button class="rbtn ' + (fav ? 'on' : '') + '" id="favBtn" aria-label="Save court"><span>' + (fav ? '♥' : '♡') + '</span>' + (fav ? 'Saved' : 'Save') + '</button>' +
-    '<button class="rbtn ' + (alerted ? 'on' : '') + '" id="alBtn" aria-label="Alert me when open"><span>' + (alerted ? '🔔' : '🔕') + '</span>' + (alerted ? 'Alert on' : 'Alert') + '</button>' +
     '<a class="rbtn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + c.lat + ',' + c.lng + '"><span>↗</span>Directions</a></div>' +
     '<div class="hero" id="hero">' + heroInner(r, st) + '</div>' +
     '<div class="seg full tabs" role="tablist">' + [['report', 'Report'], ['forecast', 'Forecast'], ['checkins', 'Check-ins']].map(t => '<button role="tab" data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' + body;
@@ -137,22 +136,6 @@ function openCourt(id) {
   $('#panel').scrollTop = 0;
 }
 function closeCourt() { state.sel = null; renderPanel(); A.updatePins(); }
-
-/* ---------- alerts ---------- */
-function renderAlerts() {
-  const list = VENUES.filter(c => state.favs.includes(c.id) || state.alerts.includes(c.id));
-  $('#v-alerts').innerHTML = '<div class="page"><h1>Alerts</h1><p class="lead">Get pinged the moment a court you care about goes from Full or Busy to Open. Save a court with ♡ to add it here.</p>' +
-    '<div class="card">' + (list.length ? list.map(c => { const on = state.alerts.includes(c.id); return '<div class="tog"><div><b>' + esc(c.name) + '</b><div class="muted">' + pill(statusOf(A.reading(c).occ)) + '</div></div><button class="sw ' + (on ? 'on' : '') + '" data-alert="' + c.id + '" aria-label="Toggle alert"></button></div>'; }).join('') : '<div class="muted">No saved courts yet. Open a court and tap ♡ Save.</div>') + '</div>' +
-    '<div class="row"><button class="btn dark" id="notifBtn">Enable notifications</button></div></div>';
-}
-const lastStatus = {};
-function fireAlert(c) { toast('🔔 ' + c.name + ' just opened up'); try { if (window.Notification && Notification.permission === 'granted') new Notification('COURTS', { body: c.name + ' is open now' }); } catch (e) {} }
-function checkAlerts() {
-  VENUES.forEach(c => {
-    const s = statusOf(A.reading(c).occ), prev = lastStatus[c.id]; lastStatus[c.id] = s;
-    if (prev && prev !== 'available' && prev !== 'unknown' && s === 'available' && state.alerts.includes(c.id)) fireAlert(c);
-  });
-}
 
 /* ---------- profile ---------- */
 function renderProfile() {
@@ -177,12 +160,11 @@ function openPrivacy() {
 /* ---------- navigation ---------- */
 const ICONS = {
   explore: '<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/>',
-  alerts: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   profile: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
 };
 const svgIc = k => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[k] + '</svg>';
 function renderNav() {
-  const items = [['explore', 'Courts'], ['alerts', 'Alerts'], ['profile', 'You']];
+  const items = [['explore', 'Courts'], ['profile', 'You']];
   const tabs = items.map(i => '<button class="tabb ' + (state.view === i[0] ? 'on' : '') + '" data-view="' + i[0] + '" aria-label="' + i[1] + '">' + svgIc(i[0]) + i[1] + '</button>');
   tabs.splice(1, 0, '<button class="rec" id="fabCi" aria-label="Check in"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>');
   $('#navbot').innerHTML = tabs.join('');
@@ -191,12 +173,10 @@ function go(view) {
   state.view = view;
   $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'v-' + view));
   if (view === 'explore') { renderPanel(); A.applySheet(false); setTimeout(A.invalidateMap, 50); }
-  if (view === 'alerts') renderAlerts();
   if (view === 'profile') renderProfile();
   renderNav();
 }
-function refreshAll() { A.updatePins(); if (state.view === 'explore') refreshCards(); if (state.view === 'alerts') renderAlerts(); checkAlerts(); }
-const primeAlerts = () => VENUES.forEach(c => { lastStatus[c.id] = statusOf(A.reading(c).occ); });
+function refreshAll() { A.updatePins(); if (state.view === 'explore') refreshCards(); }
 
-Object.assign(A, { renderPanel, refreshCards, renderDetail, updateDetail, openCourt, closeCourt, renderAlerts, renderProfile, openPrivacy, fireAlert, go, refreshAll, primeAlerts, toggle });
+Object.assign(A, { renderPanel, refreshCards, renderDetail, updateDetail, openCourt, closeCourt, renderProfile, openPrivacy, go, refreshAll, toggle });
 })();

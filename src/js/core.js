@@ -37,10 +37,10 @@ const levelFromOcc = occ => Math.max(1, Math.min(5, 1 + Math.floor(occ * 4.99)))
 const VENUES = window.VENUES || [];
 const state = {
   view: 'explore', tab: 'report', status: 'all', q: '', sel: null, pos: null,
-  favs: store.get('favs', []), alerts: store.get('alerts', []),
+  favs: store.get('favs', []),
   checkins: store.get('checkins', []), user: store.get('user', { name: 'Guest player', points: 0 })
 };
-const save = () => ['favs', 'alerts', 'checkins', 'user'].forEach(k => store.set(k, state[k]));
+const save = () => ['favs', 'checkins', 'user'].forEach(k => store.set(k, state[k]));
 const byId = id => VENUES.find(c => c.id === +id);
 const capOf = c => c.courts * PLAYERS_PER_COURT;
 const DEFAULT_CENTER = [37.7749, -122.4194];

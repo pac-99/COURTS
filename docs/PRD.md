@@ -10,7 +10,7 @@ Goal of this phase: the best possible working prototype, not a class deliverable
 
 ## 2. Users
 1. **Casual players** deciding where to go now. Need: open or busy, expected wait, nearest alternative.
-2. **Regulars and clubs** planning sessions. Need: busy hours by day, forecast, alerts when a court frees up.
+2. **Regulars and clubs** planning sessions. Need: busy hours by day, forecast.
 
 Not in scope now: court operators/admin tools, other sports.
 
@@ -40,7 +40,6 @@ Rules:
 - **Map + list:** gradient pins, bottom sheet, search, Any/Open/Busy/Full filter, Saved and Nearby.
 - **Court page:** big status, per-court tiles, "Courts free N/M", busy hours, forecast, amenities, directions.
 - **Check-in:** manual level, or Roboflow 360° video count. Points.
-- **Alerts:** notify when a saved court goes from Busy or Full to Open.
 - **You:** stats, weekly chart, trophies.
 - Design: Apple × Strava, white and blue, phone layout everywhere.
 
@@ -61,12 +60,11 @@ Not real yet:
 - Only 2 venues (San Francisco) until the OSM import.
 - Anyone can insert check-ins (no anti-spam yet).
 - Weather and map tiles unverified from the build sandbox.
-- Removed in the rewrite: Premium paywall (not in the PRD), Vision/Community toggle (source is per court now), desktop top nav.
+- Removed (not requested by Pac): Alerts tab, alert button and notifications, Premium paywall (not in the PRD), Vision/Community toggle (source is per court now), desktop top nav.
 
 ## 8. Open questions
 1. OSM import: all of California and Utah first? Dedupe, and drop entries with no name.
 2. Anti-spam for fake check-ins (rate limit per device, location verification).
-3. Alerts: real push notifications or in-app only?
 4. Roboflow: production model and who holds the secret key (needs a server-side proxy).
 5. Success metric (e.g. status correct vs reality at N courts).
 
