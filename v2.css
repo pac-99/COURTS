@@ -75,7 +75,7 @@ main{position:relative;min-height:0;overflow:hidden}
 .pin{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px;border:3px solid #fff;box-shadow:0 3px 10px rgba(11,27,51,.35);position:relative;transition:transform .15s}
 .pin:after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
 .pin.sel{transform:scale(1.25);box-shadow:0 0 0 4px rgba(10,99,240,.35),0 4px 14px rgba(11,27,51,.4)}
-.s-available{background:var(--green)}.s-busy{background:var(--amber)}.s-full{background:var(--red)}.s-unknown{background:var(--grey)}
+.s-available{background:var(--green)}.s-busy{background:var(--red)}.s-unknown{background:var(--grey)}
 
 /* titles + search + filters */
 .h1{font-size:30px;font-weight:800;margin:0 2px 2px;letter-spacing:-.025em;line-height:1.1}
@@ -147,7 +147,7 @@ main{position:relative;min-height:0;overflow:hidden}
 .chart{display:flex;align-items:flex-end;gap:4px;height:96px;margin-top:12px}
 .chart i{flex:1;border-radius:4px;background:#cbd5e1;min-height:4px}
 .chart i.now{box-shadow:0 0 0 2px var(--blue)}
-.chart i.l0{background:var(--green)}.chart i.l1{background:var(--amber)}.chart i.l2{background:var(--red)}
+.chart i.l0{background:var(--green)}.chart i.l2{background:var(--red)}
 .chartx{display:flex;justify-content:space-between;font-size:11px;color:var(--mute);margin-top:6px}
 .lock{position:relative}
 .lock .veil{position:absolute;inset:0;background:rgba(255,255,255,.8);backdrop-filter:blur(5px);display:grid;place-items:center;border-radius:12px;text-align:center;padding:10px;z-index:2}
@@ -296,3 +296,11 @@ body{background:transparent;display:grid;place-items:center}
 .ppi{width:100%;height:100%;display:block}
 .av .ppi{width:30px;height:30px}
 .dsub .ppi{width:18px;height:18px;display:inline-block;vertical-align:-4px;margin-right:2px}
+
+.kd{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 6px}
+.ctiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.ctile{border-radius:14px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.ctile b{font-size:13px}
+.ctile span{font-size:12px;font-weight:700}
+.ctile.op{background:#e0f5ea;color:#0d7a4b}
+.ctile.bz{background:#ffe5e3;color:#c5221a}

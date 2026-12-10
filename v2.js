@@ -12,16 +12,15 @@ const SP = {
 };
 const ST = {
   available: { label: 'Open', color: 'var(--green)', tint: '#e0f5ea', ink: '#0d7a4b' },
-  busy: { label: 'Busy', color: 'var(--amber)', tint: '#fff1d6', ink: '#a15c00' },
-  full: { label: 'Full', color: 'var(--red)', tint: '#ffe5e3', ink: '#c5221a' },
+  busy: { label: 'Busy', color: 'var(--red)', tint: '#ffe5e3', ink: '#c5221a' },
   unknown: { label: 'No data', color: 'var(--grey)', tint: '#eef1f5', ink: '#5d6b7e' }
 };
 const LEVELS = [
-  { n: 1, label: 'Empty', occ: 0.05, color: '#16a34a' },
-  { n: 2, label: 'Light', occ: 0.28, color: '#84cc16' },
-  { n: 3, label: 'Moderate', occ: 0.55, color: '#f59e0b' },
-  { n: 4, label: 'Busy', occ: 0.8, color: '#f97316' },
-  { n: 5, label: 'Full', occ: 0.97, color: '#dc2626' }
+  { n: 1, label: 'Empty', occ: 0.05, color: '#22b573' },
+  { n: 2, label: 'Light', occ: 0.28, color: '#22b573' },
+  { n: 3, label: 'Moderate', occ: 0.55, color: '#ff453a' },
+  { n: 4, label: 'Busy', occ: 0.8, color: '#ff453a' },
+  { n: 5, label: 'Full', occ: 0.97, color: '#ff453a' }
 ];
 const MODELS = [
   { id: 'pickleball-people-detection/1', name: 'Pickleball people (YOLOv8n)', count: ['people'] }
@@ -105,7 +104,7 @@ function simStep(c, snap) {
 }
 
 /* ---------- unified reading ---------- */
-function statusOf(occ) { return occ == null ? 'unknown' : occ < .4 ? 'available' : occ < .85 ? 'busy' : 'full'; }
+function statusOf(occ) { return occ == null ? 'unknown' : occ < .5 ? 'available' : 'busy'; }
 function reading(c) {
   const k = cap(c);
   if (state.track === 'vision') {
@@ -219,15 +218,13 @@ function boardData(c, r) {
 function stripHTML(c, r, st) {
   const d = boardData(c, r);
   if (!d) return '<div class="pdrow"><span class="muted">No data yet</span></div>';
-  return '<div class="pdrow"><div class="pds">' + d.rows.map(k => paddleSVG(k > 0, ST[st].color, 15)).join('') + '</div><span>' + d.free + ' of ' + c.courts + ' court' + (c.courts > 1 ? 's' : '') + ' free</span></div>';
+  return '<div class="pdrow"><div class="pds">' + d.rows.map(k => paddleSVG(true, k > 0 ? 'var(--red)' : 'var(--green)', 15)).join('') + '</div><span>' + d.free + ' of ' + c.courts + ' court' + (c.courts > 1 ? 's' : '') + ' free</span></div>';
 }
 function boardHTML(c, r, st) {
-  const d = boardData(c, r), col = ST[st].color;
+  const d = boardData(c, r);
   if (!d) return '<div class="blk"><div class="h2">Courts</div><div class="muted">No data yet. Be the first to check in.</div></div>';
-  return '<div class="blk" id="board"><div class="bhead"><div><small>Courts free</small><b>' + d.free + '<i>/' + c.courts + '</i></b></div><div class="bkey">' + paddleSVG(true, col, 12) + ' playing ' + paddleSVG(false, col, 12) + ' open spot</div></div>' +
-    d.rows.map((k, i) => '<div class="brow"><div class="bcourt"><b>Court ' + (i + 1) + '</b><span>' + (k === 0 ? 'Free' : k === 4 ? 'In play' : (4 - k) + ' open spot' + (4 - k > 1 ? 's' : '')) + '</span></div><div class="pds">' + [0, 1, 2, 3].map(j => paddleSVG(j < k, col, 22)).join('') + '</div></div>').join('') +
-    (d.waiting ? '<div class="bwait">+ ' + d.waiting + ' waiting for a court</div>' : '') +
-    '<div class="muted" style="margin-top:10px">Estimated layout: 4 paddles per court (doubles). Real positions come from the camera in production.</div></div>';
+  return '<div class="blk" id="board"><div class="bhead"><div><small>Courts free</small><b>' + d.free + '<i>/' + c.courts + '</i></b></div><div class="bkey"><span class="kd" style="background:var(--green)"></span>Open <span class="kd" style="background:var(--red)"></span>Busy</div></div>' +
+    '<div class="ctiles">' + d.rows.map((k, i) => '<div class="ctile ' + (k > 0 ? 'bz' : 'op') + '">' + paddleSVG(true, k > 0 ? 'var(--red)' : 'var(--green)', 18) + '<b>Court ' + (i + 1) + '</b><span>' + (k > 0 ? 'Busy' : 'Open') + '</span></div>').join('') + '</div></div>';
 }
 function cardHTML(c) {
   const r = reading(c), st = statusOf(r.occ), fav = state.favs.includes(c.id);
@@ -248,7 +245,7 @@ function renderPanel() {
     '<div class="h1">Pickleball nearby</div>' +
     '<div class="hint">' + (state.track === 'vision' ? 'Live player counts from cameras. Courts without a camera use check-ins.' : 'Status from recent player check-ins.') + '</div>' +
     '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search courts" placeholder="Search pickleball courts" value="' + esc(state.q) + '"></div>' +
-    '<div class="seg full" role="group" aria-label="Status filter">' + ['all', 'available', 'busy', 'full'].map(s => '<button class="' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any' : ST[s].label) + '</button>').join('') + '</div>' +
+    '<div class="seg full" role="group" aria-label="Status filter">' + ['all', 'available', 'busy'].map(s => '<button class="' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any' : ST[s].label) + '</button>').join('') + '</div>' +
     (favs.length ? '<div class="h2 big">Saved</div><div id="favs">' + favs.map(cardHTML).join('') + '</div>' : '') +
     '<div class="h2 big" style="margin-top:20px">Nearby · ' + list.length + '</div><div id="cards">' + (list.map(cardHTML).join('') || '<div class="card muted">No courts match those filters.</div>') + '</div>';
 }
@@ -266,7 +263,7 @@ const fmtH = h => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
 function chartHTML(c) {
   const d = busyData(c), nh = Math.floor(nowHour());
   const best = d.filter(x => x.h >= 8 && x.h <= 20).sort((a, b) => a.v - b.v)[0];
-  const bars = d.map(x => '<i class="' + (x.v < .4 ? 'l0' : x.v < .75 ? 'l1' : 'l2') + (x.h === nh ? ' now' : '') + '" style="height:' + Math.max(4, x.v * 100) + '%" title="' + fmtH(x.h) + '"></i>').join('');
+  const bars = d.map(x => '<i class="' + (x.v < .5 ? 'l0' : 'l2') + (x.h === nh ? ' now' : '') + '" style="height:' + Math.max(4, x.v * 100) + '%" title="' + fmtH(x.h) + '"></i>').join('');
   return { best: fmtH(best.h), html: '<div class="chart">' + bars + '</div><div class="chartx"><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>10 PM</span></div>' };
 }
 /* weather via Open-Meteo (free, no API key) */
@@ -381,7 +378,7 @@ function openCheckIn(preId) {
   const sync = () => { $$('#lvls button').forEach(b => b.classList.toggle('on', +b.dataset.lv === lv)); $('#ciSubmit').disabled = !lv; };
   function manualPane() {
     $('#ciPane').innerHTML = '<div class="lvls" id="lvls">' + LEVELS.map(l => '<button data-lv="' + l.n + '">' + paddleSVG(true, l.color, 22) + l.label + '</button>').join('') + '</div>' +
-      '<div class="muted" style="margin:-4px 2px 14px">Empty = nobody playing. Full = every court taken and people waiting.</div>';
+      '<div class="muted" style="margin:-4px 2px 14px">Green = courts are open. Red = busy.</div>';
     sync();
   }
   function videoPane() {
@@ -437,7 +434,7 @@ function openCheckIn(preId) {
 /* ---------- alerts ---------- */
 function renderAlerts() {
   const favs = COURTS.filter(c => state.favs.includes(c.id) || state.alerts.includes(c.id));
-  $('#v-alerts').innerHTML = '<div class="page"><h1>Alerts</h1><p class="lead">Get pinged the moment a court you care about goes from Full or Busy to Open. Save a court with ♡ to add it here.</p>' +
+  $('#v-alerts').innerHTML = '<div class="page"><h1>Alerts</h1><p class="lead">Get pinged the moment a court you care about goes from Busy to Open. Save a court with ♡ to add it here.</p>' +
     '<div class="card">' + (favs.length ? favs.map(c => { const r = reading(c), on = state.alerts.includes(c.id); return '<div class="tog"><div><b>' + esc(c.name) + '</b><div class="muted">' + pill(statusOf(r.occ)) + '</div></div><button class="sw ' + (on ? 'on' : '') + '" data-alert="' + c.id + '" aria-label="Toggle alert"></button></div>'; }).join('') : '<div class="muted">No saved courts yet. Open a court and tap ♡ Save.</div>') + '</div>' +
     '<div class="row"><button class="btn dark" id="notifBtn">Enable push notifications</button><button class="btn" id="demoAlert">Trigger demo alert</button></div></div>';
 }
