@@ -580,5 +580,7 @@ function boot() {
   Object.keys(sim).forEach(id => lastStatus[id] = statusOf(reading(byId(id)).occ));
 }
 boot();
+(function(){ var d=new URLSearchParams(location.search).get('demo'); if(!d) return;
+  setTimeout(function(){ if(d==='court'){ openCourt(5); setSheet('full'); } else if(d==='forecast'){ openCourt(5); setSheet('full'); state.tab='forecast'; renderDetail(); } else if(d==='checkin'){ openCheckIn(5); } else if(d==='you'){ go('profile'); } else if(d==='alerts'){ go('alerts'); } },300); })();
 window.COURTS_APP = { state, reading };
 })();
