@@ -12,23 +12,28 @@ function matches(c) {
 /* ---------- map + pins ---------- */
 let map; const markers = {};
 function initMap() {
-  map = L.map('map', { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, 12);
+  map = L.map('map', { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, 11);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   L.control.attribution({ position: 'topright', prefix: false }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
-  VENUES.forEach(c => { markers[c.id] = L.marker([c.lat, c.lng], { icon: pinIcon(c) }).addTo(map).on('click', () => A.openCourt(c.id)); });
-  fitAll();
+  addMarkers(); fitAll();
+  let t; map.on('moveend', () => { clearTimeout(t); t = setTimeout(() => { if (!state.pos && state.view === 'explore' && !state.sel) A.refreshCards(); }, 400); });
+}
+function addMarkers() {
+  if (!map) return;
+  VENUES.forEach(c => { if (!markers[c.id]) markers[c.id] = L.marker([c.lat, c.lng], { icon: pinIcon(c).icon() }).addTo(map).on('click', () => A.openCourt(c.id)); });
 }
 function pinIcon(c) {
   const r = A.reading(c), st = statusOf(r.occ);
   const lbl = r.count != null ? r.count : r.occ == null ? '?' : LEVELS[Math.min(4, Math.floor(r.occ * 5))].n;
-  return L.divIcon({ className: '', html: '<div class="pin s-' + st + (state.sel === c.id ? ' sel' : '') + '"><span>' + lbl + '</span></div>', iconSize: [34, 42], iconAnchor: [17, 42] });
+  const html = '<div class="pin s-' + st + (state.sel === c.id ? ' sel' : '') + '"><span>' + lbl + '</span></div>';
+  return { html, icon: () => L.divIcon({ className: '', html, iconSize: [34, 42], iconAnchor: [17, 42] }) };
 }
 function updatePins() {
   if (!map) return;
   VENUES.forEach(c => {
     const m = markers[c.id]; if (!m) return;
-    m.setIcon(pinIcon(c));
+    const pi = pinIcon(c); if (m._html !== pi.html) { m._html = pi.html; m.setIcon(pi.icon()); }
     const vis = matches(c);
     if (vis && !map.hasLayer(m)) m.addTo(map);
     if (!vis && map.hasLayer(m)) map.removeLayer(m);
@@ -46,7 +51,7 @@ function applySheet(anim) {
 }
 function setSheet(d, anim = true) { sheet.d = d; applySheet(anim); }
 function mapPad() { const hs = sheetHeights(); return { paddingTopLeft: [28, 36], paddingBottomRight: [28, Math.min(hs[sheet.d], hs.half) + 16] }; }
-function fitAll() { const v = VENUES.filter(matches); if (v.length && map) map.fitBounds(L.latLngBounds(v.map(c => [c.lat, c.lng])), { ...mapPad(), maxZoom: 14 }); }
+function fitAll() { const v = VENUES.filter(matches).sort((a, b) => A.dist(a) - A.dist(b)).slice(0, 12); if (v.length && map) map.fitBounds(L.latLngBounds(v.map(c => [c.lat, c.lng])), { ...mapPad(), maxZoom: 14 }); }
 function focusCourt(c) {
   if (!map) return;
   const z = Math.max(map.getZoom(), 14), p = map.project([c.lat, c.lng], z), hs = sheetHeights();
@@ -80,5 +85,6 @@ document.addEventListener('pointerup', endDrag); document.addEventListener('poin
 document.addEventListener('focusin', e => { if (e.target.id === 'q' && sheet.d === 'peek') setSheet('half'); });
 window.addEventListener('resize', () => { applySheet(false); if (map) map.invalidateSize(); });
 
-Object.assign(A, { matches, initMap, updatePins, sheet, applySheet, setSheet, fitAll, focusCourt, locate, invalidateMap: () => map && map.invalidateSize() });
+A.center = () => { if (!map) return null; const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; };
+Object.assign(A, { matches, initMap, addMarkers, updatePins, sheet, applySheet, setSheet, fitAll, focusCourt, locate, invalidateMap: () => map && map.invalidateSize() });
 })();

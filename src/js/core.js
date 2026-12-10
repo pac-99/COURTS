@@ -34,14 +34,14 @@ const statusOf = occ => occ == null ? 'unknown' : occ < .4 ? 'available' : occ <
 const levelFromOcc = occ => Math.max(1, Math.min(5, 1 + Math.floor(occ * 4.99)));
 
 /* ---------- state ---------- */
-const VENUES = window.VENUES || [];
+const VENUES = window.VENUES || []; /* mutated in place when the OpenStreetMap list loads */
 const state = {
   view: 'explore', tab: 'report', status: 'all', q: '', sel: null, pos: null,
   favs: store.get('favs', []),
   checkins: store.get('checkins', []), user: store.get('user', { name: 'Guest player', points: 0 })
 };
 const save = () => ['favs', 'checkins', 'user'].forEach(k => store.set(k, state[k]));
-const byId = id => VENUES.find(c => c.id === +id);
+const byId = id => VENUES.find(c => c.id === String(id));
 const capOf = c => c.courts * PLAYERS_PER_COURT;
 const DEFAULT_CENTER = [37.7749, -122.4194];
 
@@ -57,7 +57,7 @@ const typicalOcc = (c, h, dow) => Math.min(1, hourFactor(h) * (c.pop || 1) * (do
 const fmtH = h => (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
 const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
 function dist(c) {
-  const p = state.pos || { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
+  const p = state.pos || (App.center && App.center()) || { lat: DEFAULT_CENTER[0], lng: DEFAULT_CENTER[1] };
   const R = 6371, dLat = (c.lat - p.lat) * Math.PI / 180, dLng = (c.lng - p.lng) * Math.PI / 180;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(p.lat * Math.PI / 180) * Math.cos(c.lat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a)) * 0.621371;

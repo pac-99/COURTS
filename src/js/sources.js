@@ -17,7 +17,7 @@ function pull() {
   return fetch(CFG.supabaseUrl + '/rest/v1/checkins?select=court_id,level,via,created_at&created_at=gte.' + since + '&order=created_at.desc&limit=1000', { headers: headers() })
     .then(r => { if (!r.ok) throw new Error('pull'); return r.json(); })
     .then(rows => {
-      reports = rows.map(k => ({ court: +k.court_id, level: k.level, ts: new Date(k.created_at).getTime(), user: 'Player', via: k.via }));
+      reports = rows.map(k => ({ court: String(k.court_id), level: k.level, ts: new Date(k.created_at).getTime(), user: 'Player', via: k.via }));
       A.refreshAll();
     })
     .catch(() => {});

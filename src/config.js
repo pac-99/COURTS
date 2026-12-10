@@ -6,5 +6,5 @@ window.COURTS_CONFIG = {
   supabaseUrl: 'https://anhwgfrubnjoryabgwat.supabase.co',
   supabaseKey: 'sb_publishable_EnLMyMMw1sIorgExTOQ92g_xmSIiKeO',
   /* No real camera sites exist yet. These venues show a simulated camera reading, always labelled "Demo". Set to [] to turn it off. */
-  demoCameraVenues: [5, 6]
+  demoCameraVenues: ["5", "6"]
 };

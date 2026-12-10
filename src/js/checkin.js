@@ -34,7 +34,7 @@ function openCheckIn(preId) {
   let mode = 'manual', lv = 0, verified = false, vfile = null;
   const court = () => c0 || byId($('#ciCourt').value);
   modal('<h3>' + (c0 ? 'Check in · ' + esc(c0.name) : 'Check in') + '</h3><div class="muted">How busy are the courts right now?</div>' +
-    (c0 ? '' : '<div class="field" style="margin-top:12px">Court<select id="ciCourt">' + VENUES.map(x => '<option value="' + x.id + '">' + esc(x.name) + '</option>').join('') + '</select></div>') +
+    (c0 ? '' : '<div class="field" style="margin-top:12px">Court<select id="ciCourt">' + VENUES.slice().sort((a, b) => dist(a) - dist(b)).slice(0, 30).map(x => '<option value="' + x.id + '">' + esc(x.name) + ' · ' + dist(x).toFixed(1) + ' mi</option>').join('') + '</select></div>') +
     '<div class="seg full" id="ciMode" style="margin:14px 0"><button class="on" data-m="manual">Set it myself</button><button data-m="video">🎥 Roboflow · 360° video</button></div>' +
     '<div id="ciPane"></div>' +
     '<div class="field">How long will you play? (min)<input type="number" id="ciDur" min="0" placeholder="60"></div>' +

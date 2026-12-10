@@ -5,7 +5,7 @@ const A = window.App, { $, state, VENUES, toast, save } = A;
 
 document.addEventListener('click', e => {
   const t = e.target; let el;
-  if ((el = t.closest('[data-fav]'))) { e.stopPropagation(); A.toggle('favs', +el.dataset.fav); A.refreshCards(); return; }
+  if ((el = t.closest('[data-fav]'))) { e.stopPropagation(); A.toggle('favs', el.dataset.fav); A.refreshCards(); return; }
   if ((el = t.closest('[data-open]'))) { A.openCourt(el.dataset.open); return; }
   if ((el = t.closest('[data-view]'))) { A.go(el.dataset.view); return; }
   if ((el = t.closest('[data-tab]'))) { state.tab = el.dataset.tab; A.renderDetail(); $('#panel').scrollTop = 0; return; }
@@ -26,7 +26,8 @@ document.addEventListener('input', e => { if (e.target.id === 'q') { state.q = e
 /* boot */
 A.initMap(); A.go('explore');
 if (A.hasDemo) document.body.classList.add('has-demo');
-A.pull(); setInterval(A.pull, 20000);
+A.pull(); setInterval(A.pull, 20000); A.loadOsm();
+if (navigator.geolocation && !new URLSearchParams(location.search).get('demo')) navigator.geolocation.getCurrentPosition(p => { state.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; A.refreshCards(); A.fitAll(); }, () => {}, { timeout: 5000 });
 setInterval(() => { A.tickDemo(); A.refreshAll(); }, 4000);
 
 /* ?demo=court|forecast|checkin|you opens that screen (used by showcase.html) */

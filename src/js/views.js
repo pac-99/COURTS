@@ -31,25 +31,27 @@ function cardHTML(c) {
     stripHTML(c, r, st) +
     '<div class="cfoot">' + A.srcBadge(r) + '<button class="fav ' + (fav ? 'on' : '') + '" data-fav="' + c.id + '" aria-label="' + (fav ? 'Remove from' : 'Add to') + ' favorites">' + (fav ? '♥' : '♡') + '</button></div></article>';
 }
+const SHOW = 40;
 const sorted = () => VENUES.filter(A.matches).sort((a, b) => dist(a) - dist(b));
+const total = () => VENUES.filter(A.matches).length;
 const EMPTY = '<div class="card muted">No courts match those filters.</div>';
 const GRAB = '<div class="grab" aria-label="Drag to resize"><i></i></div>';
 
 function renderPanel() {
   if (state.sel) return renderDetail();
-  const list = sorted(), favs = VENUES.filter(c => state.favs.includes(c.id));
+  const all = sorted(), list = all.slice(0, SHOW), favs = VENUES.filter(c => state.favs.includes(c.id));
   $('#panel').innerHTML = GRAB +
     '<div class="h1">Pickleball nearby</div>' +
     '<div class="hint">Open now, busy, or full. Updated by player check-ins.</div>' +
     '<div class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" aria-label="Search courts" placeholder="Search pickleball courts" value="' + esc(state.q) + '"></div>' +
     '<div class="seg full" role="group" aria-label="Status filter">' + ['all', 'available', 'busy', 'full'].map(s => '<button class="' + (state.status === s ? 'on' : '') + '" data-status="' + s + '">' + (s === 'all' ? 'Any' : ST[s].label) + '</button>').join('') + '</div>' +
     (favs.length ? '<div class="h2 big">Saved</div><div id="favs">' + favs.map(cardHTML).join('') + '</div>' : '') +
-    '<div class="h2 big" style="margin-top:20px">Nearby · ' + list.length + '</div><div id="cards">' + (list.map(cardHTML).join('') || EMPTY) + '</div>';
+    '<div class="h2 big" style="margin-top:20px">Nearby · ' + (all.length > SHOW ? 'closest ' + SHOW + ' of ' + all.length : all.length) + '</div><div id="cards">' + (list.map(cardHTML).join('') || EMPTY) + '</div>';
 }
 function refreshCards() {
   if (state.sel) return updateDetail();
   const c = $('#cards'); if (!c) return;
-  const list = sorted(); c.innerHTML = list.map(cardHTML).join('') || EMPTY;
+  c.innerHTML = sorted().slice(0, SHOW).map(cardHTML).join('') || EMPTY;
   const f = $('#favs'); if (f) f.innerHTML = VENUES.filter(x => state.favs.includes(x.id)).map(cardHTML).join('');
 }
 
@@ -129,7 +131,7 @@ function updateDetail() { /* live refresh without losing scroll position */
   set('#hero', heroInner(r, st)); set('#boardBox', boardHTML(c, r)); set('#dPlayers', playersShort(r)); set('#dWait', A.waitEst(r) ? '~' + A.waitEst(r) + ' min' : 'None');
 }
 function openCourt(id) {
-  state.sel = +id; state.tab = 'report';
+  state.sel = String(id); state.tab = 'report';
   if (A.sheet.d === 'peek') A.sheet.d = 'half';
   go('explore'); A.updatePins();
   A.setSheet(A.sheet.d === 'full' ? 'half' : A.sheet.d); A.focusCourt(byId(id));
@@ -178,5 +180,5 @@ function go(view) {
 }
 function refreshAll() { A.updatePins(); if (state.view === 'explore') refreshCards(); }
 
-Object.assign(A, { renderPanel, refreshCards, renderDetail, updateDetail, openCourt, closeCourt, renderProfile, openPrivacy, go, refreshAll, toggle });
+Object.assign(A, { SHOW, renderPanel, refreshCards, renderDetail, updateDetail, openCourt, closeCourt, renderProfile, openPrivacy, go, refreshAll, toggle });
 })();

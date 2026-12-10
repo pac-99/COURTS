@@ -1,7 +1,7 @@
 /* Venue list. Real venues only. To be replaced by the OpenStreetMap import (sport=pickleball), California and Utah first. */
 window.VENUES = [
  {
-  "id": 5,
+  "id": "5",
   "name": "Presidio Pickleball Courts",
   "address": "Main Post, San Francisco, CA",
   "lat": 37.7989,
@@ -16,7 +16,7 @@ window.VENUES = [
   "pop": 1.1
  },
  {
-  "id": 6,
+  "id": "6",
   "name": "Dolores Park Multi-use Courts",
   "address": "Dolores St & 19th St, San Francisco, CA",
   "lat": 37.7596,
