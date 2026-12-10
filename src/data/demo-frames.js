@@ -1,0 +1,2 @@
+/* Recorded Roboflow detections, used only when the live Roboflow key is not set (demo mode). */
+window.DEMO_FRAMES = [{"id": "pb-1", "preds": [[371.5, 111, 133, 80, 0.845, "People"], [188, 143, 290, 130, 0.804, "People"], [372.5, 339.5, 63, 35, 0.796, "People"], [359.5, 436, 85, 40, 0.79, "People"]]}, {"id": "pb-2", "preds": [[332, 313.5, 110, 47, 0.841, "People"], [355.5, 424.5, 81, 29, 0.793, "People"], [353, 181, 106, 46, 0.779, "People"], [374, 369.5, 62, 27, 0.501, "People"]]}];

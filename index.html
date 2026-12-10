@@ -3,26 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>COURTS 2.0 – Find your game. Anytime.</title>
+<title>COURTS – Is there a pickleball court free?</title>
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="images/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="v2.css?v=1796937424">
+<link rel="stylesheet" href="src/styles.css?v=3">
 </head>
-<body data-track="vision">
+<body>
 <div class="app">
   <header class="top">
-    <div class="brand"><img src="images/logo-v2.svg" alt=""><span>COURTS</span><small>2.0</small></div>
-    <div class="seg" id="trackSeg" role="group" aria-label="Data source">
-      <button data-track="vision" title="Court status from camera + Roboflow computer vision"><span class="dot"></span>Vision AI</button>
-      <button data-track="community" title="Court status from player check-ins"><span class="dot"></span>Community</button>
-    </div>
-    <div class="tright">
-      <nav class="navtop" id="navtop" aria-label="Main"></nav>
-      <button class="btn primary sm" id="topCi">+ Check in</button>
-    </div>
+    <div class="brand"><img src="images/logo-v2.svg" alt=""><span>COURTS</span></div>
+    <span class="chip demo" title="Some venues show a simulated camera reading until real cameras are connected">Demo data</span>
   </header>
 
   <main>
@@ -33,7 +26,6 @@
           <button class="mbtn" id="locBtn" aria-label="Locate me"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/></svg></button>
           <button class="mbtn" id="fitBtn" aria-label="Show all courts"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         </div>
-        <div class="legend" id="legend"><span><i style="background:var(--green)"></i>Open</span><span><i style="background:var(--amber)"></i>Busy</span><span><i style="background:var(--red)"></i>Full</span><span><i style="background:var(--grey)"></i>No data</span></div>
       </div>
       <aside class="panel" id="panel"></aside>
     </section>
@@ -47,8 +39,14 @@
 </div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="v2-data.js?v=1796937424"></script>
-<script src="v2-config.js?v=1796937424"></script>
-<script src="v2.js?v=1796937424"></script>
+<script src="src/config.js?v=3"></script>
+<script src="src/data/venues.js?v=3"></script>
+<script src="src/data/demo-frames.js?v=3"></script>
+<script src="src/js/core.js?v=3"></script>
+<script src="src/js/sources.js?v=3"></script>
+<script src="src/js/map.js?v=3"></script>
+<script src="src/js/views.js?v=3"></script>
+<script src="src/js/checkin.js?v=3"></script>
+<script src="src/js/app.js?v=3"></script>
 </body>
 </html>
